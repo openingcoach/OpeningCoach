@@ -1,0 +1,12 @@
+{
+  "appId": "com.openingcoach.app",
+  "appName": "Opening Coach",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#312e2b",
+    "adjustMarginsForEdgeToEdge": "auto"
+  },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#312e2b", "showSpinner": false }
+  }
+}

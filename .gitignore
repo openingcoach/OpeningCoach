@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.claude/
+*.log
+Thumbs.db
+.DS_Store
+node_modules/
+www/
+android/
+resources/
+dist/
+*.jks
+*.keystore

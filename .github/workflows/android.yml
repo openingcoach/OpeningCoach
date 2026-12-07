@@ -1,0 +1,129 @@
+# Builds the Android app (APK + AAB) on GitHub's servers. Free for public repositories.
+# Every push to main produces a downloadable APK under Actions -> (latest run) -> Artifacts.
+# Pushing a tag like v1.0.0 also publishes the APK on the repository's Releases page.
+# Signing: add the secrets described in ANDROID.md so every build uses the same key (needed for updates
+# and for Google Play). Without them a debug-signed APK is built (fine for testing).
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Prepare Android SDK (preinstalled on GitHub's machines)
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-37" "platform-tools" > /dev/null || echo "::warning::Could not preinstall Android 37 (Gradle will try itself)"
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Copy web files into www/
+        run: node scripts/build-www.mjs
+
+      - name: Create the Android project
+        run: npx cap add android
+
+      - name: Generate app icon and splash screen
+        continue-on-error: true   # if this fails the app still builds (with the default icon)
+        run: |
+          mkdir -p resources
+          cp assets/icons/icon-1024.png resources/icon-only.png
+          cp assets/icons/icon-foreground.png resources/icon-foreground.png
+          cp assets/icons/icon-background.png resources/icon-background.png
+          cp assets/icons/splash-2732.png resources/splash.png
+          cp assets/icons/splash-2732.png resources/splash-dark.png
+          npx capacitor-assets generate --android --assetPath resources
+          ls android/app/src/main/res/mipmap-xxxhdpi || true
+
+      - name: Check the app icon files
+        run: |
+          RES=android/app/src/main/res
+          # The adaptive icon XML refers to mipmap/ic_launcher_background and _foreground: make sure both exist.
+          for name in background foreground; do
+            if ! ls $RES/mipmap-*/ic_launcher_$name.* > /dev/null 2>&1 && ! ls $RES/drawable*/ic_launcher_$name.* > /dev/null 2>&1; then
+              echo "::warning::ic_launcher_$name missing, adding it"
+              mkdir -p $RES/mipmap-xxxhdpi
+              cp assets/icons/icon-$name.png $RES/mipmap-xxxhdpi/ic_launcher_$name.png
+            fi
+          done
+
+      - name: Copy web files into the Android project
+        run: npx cap sync android
+
+      - name: Set version
+        run: |
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"; fi
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${VERSION_NAME}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
+
+      - name: Build (signed release)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+          ARGS="--keystorepath $PWD/release.jks --keystorepass $KEYSTORE_PASSWORD --keystorealias $KEY_ALIAS --keystorealiaspass $KEY_PASSWORD"
+          npx cap build android $ARGS --androidreleasetype APK
+          npx cap build android $ARGS --androidreleasetype AAB
+          mkdir -p dist
+          find android/app/build/outputs -name "*release*.apk" -exec cp {} dist/opening-coach.apk \;
+          find android/app/build/outputs -name "*release*.aab" -exec cp {} dist/opening-coach.aab \;
+          rm release.jks
+
+      - name: Build (debug, no signing secrets set)
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          cd android
+          chmod +x gradlew
+          set +e
+          ./gradlew assembleDebug --stacktrace > ../gradle.log 2>&1
+          code=$?
+          set -e
+          cd ..
+          if [ $code -ne 0 ]; then
+            tail -120 gradle.log
+            msg=$(grep -E -A6 "What went wrong|error:|requires|Unsupported|Could not|failed for task" gradle.log | head -45 | sed 's/%/%25/g' | awk 1 ORS='%0A')
+            echo "::error title=Gradle build failed::$msg"
+            exit 1
+          fi
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/opening-coach-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-coach-android
+          path: dist/*
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Opening Coach $GITHUB_REF_NAME" --notes "Android app. Download opening-coach.apk on your phone and open it to install." || gh release upload "$GITHUB_REF_NAME" dist/* --clobber

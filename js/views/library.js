@@ -1,0 +1,145 @@
+// Library of openings + opening detail page.
+import { Chess } from '../../vendor/chess.js';
+import { Board } from '../board.js';
+import { h, miniBoard, moveSound, plyLabel } from '../ui.js';
+import { CATEGORIES } from '../data/openings.js';
+import { isGuest, openingLocked, signupWall, GUEST_OPENINGS } from '../access.js';
+import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, lineMastery, cardState } from '../repertoire.js';
+
+let filter = { cat: 'all', side: 'all', q: '', repOnly: false };
+
+function openingFen(op) {
+  // position after the shared first moves of the opening (up to 4 plies of line 1)
+  const l = getLine(op.lineIds[0]);
+  const n = Math.min(l.moves.length, op.category === 'traps' ? 4 : 5);
+  return l.moves[n - 1].after;
+}
+
+function mastery(op) {
+  const vals = op.lineIds.map(lineMastery);
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+export function renderLibrary(root) {
+  const grid = h('div.op-grid');
+  const search = h('input.search', { placeholder: 'Search openings…', value: filter.q, oninput: e => { filter.q = e.target.value; draw(); } });
+  const tabs = h('div.tabs', CATEGORIES.map(c => h('button.tab', { class: filter.cat === c.id ? 'active' : '', onclick: e => { filter.cat = c.id; tabs.querySelectorAll('.tab').forEach(t => t.classList.remove('active')); e.target.classList.add('active'); draw(); } }, c.label)));
+  const sideSel = h('select', { onchange: e => { filter.side = e.target.value; draw(); } },
+    h('option', { value: 'all' }, 'Both colors'), h('option', { value: 'w' }, 'As White'), h('option', { value: 'b' }, 'As Black'));
+  sideSel.value = filter.side;
+  const repChk = h('label.chk', h('input', { type: 'checkbox', checked: filter.repOnly, onchange: e => { filter.repOnly = e.target.checked; draw(); } }), ' My repertoire only');
+
+  root.append(
+    h('div.page-head', h('h1', 'Opening Library'), h('p.muted', 'Pick openings for your repertoire (★), learn their lines and practice them with spaced repetition.')),
+    isGuest() ? h('div.card.guest-banner', h('span.grow', '🔓 As a guest you can learn: ', GUEST_OPENINGS.map(getOpening).filter(Boolean).map((o, i) => [i ? ', ' : '', h('b', o.name), o.side === 'w' ? ' (White)' : ' (Black)']), '. Sign up free to unlock all openings.'),
+      h('a.btn.primary', { href: '#/signup' }, 'Sign up free'), h('a.btn', { href: '#/login' }, 'Log in')) : null,
+    h('div.toolbar', tabs, h('div.grow'), search, sideSel, repChk),
+    grid,
+  );
+
+  function draw() {
+    grid.innerHTML = '';
+    const q = filter.q.toLowerCase();
+    const ops = getOpenings().filter(o =>
+      (filter.cat === 'all' || o.category === filter.cat) &&
+      (filter.side === 'all' || o.side === filter.side) &&
+      (!filter.repOnly || inRepertoire(o.id)) &&
+      (!q || (o.name + ' ' + o.summary + ' ' + o.eco).toLowerCase().includes(q)));
+    if (!ops.length) grid.append(h('p.muted', 'No openings match.'));
+    // guests: free openings first
+    if (isGuest()) ops.sort((a, b) => openingLocked(a.id) - openingLocked(b.id));
+    for (const op of ops) {
+      const locked = openingLocked(op.id);
+      const inRep = inRepertoire(op.id);
+      const m = mastery(op);
+      const star = locked ? h('span.lock', { title: 'Sign up free to unlock' }, '🔒') : isGuest() ? h('span.chip', 'Free') : h('button.star', { class: inRep ? 'on' : '', title: inRep ? 'Remove from repertoire' : 'Add to repertoire',
+        onclick: e => { e.preventDefault(); e.stopPropagation(); toggleRepertoire(op.id); draw(); } }, inRep ? '★' : '☆');
+      grid.append(h('a.op-card', { href: `#/opening/${op.id}`, class: locked ? 'locked' : '' },
+        miniBoard(openingFen(op), { orientation: op.side === 'w' ? 'white' : 'black', size: 180 }),
+        h('div.op-info',
+          h('div.op-top', h('span.side-dot', { class: op.side }), h('b', op.name), star),
+          h('div.op-meta', h('span.chip', op.level), h('span.chip', op.eco), h('span.chip', `${op.lines.length} line${op.lines.length > 1 ? 's' : ''}`)),
+          h('div.op-sum', op.summary),
+          op.category !== 'traps' ? h('div.mastery', h('div', { style: { width: Math.round(m * 100) + '%' } })) : null)));
+    }
+  }
+  draw();
+}
+
+export function renderOpening(root, id) {
+  const op = getOpening(id);
+  if (!op) { root.append(h('p', 'Opening not found.')); return; }
+  if (openingLocked(id)) {
+    root.append(h('a.back', { href: '#/library' }, '← Library'),
+      signupWall(op.name, `${op.summary} Sign up free to learn all ${op.lines.length} lines of this opening, plus every other opening in the library, unlimited puzzles and coaching on your own games.`));
+    return;
+  }
+  const boardEl = h('div.board-host');
+  const side = h('div.panel');
+  root.append(h('div.board-layout', boardEl, side));
+  const orientation = op.side === 'w' ? 'white' : 'black';
+  let current = getLine(op.lineIds[0]);
+  let ply = 0;
+  const board = new Board(boardEl, { orientation });
+  board.interactive = false;
+
+  const moveBox = h('div.movelist.clickable');
+  const commentBox = h('div.comment');
+  const goalBox = h('div.line-goal');
+  const linesBox = h('div.lines');
+  const starBtn = h('button.btn', { onclick: () => { toggleRepertoire(op.id); upd(); } });
+  function upd() { const on = inRepertoire(op.id); starBtn.textContent = on ? '★ In my repertoire' : '☆ Add to repertoire'; starBtn.classList.toggle('primary', !on); }
+  upd();
+
+  side.append(
+    h('a.back', { href: '#/library' }, '← Library'),
+    h('h1.op-title', h('span.side-dot', { class: op.side }), op.name),
+    h('div.op-meta', h('span.chip', op.side === 'w' ? 'You play White' : 'You play Black'), h('span.chip', op.level), h('span.chip', 'ECO ' + op.eco)),
+    h('p', op.summary),
+    h('div.ideas', h('b', 'Key ideas'), h('ul', op.ideas.map(i => h('li', i)))),
+    h('div.btn-row', isGuest() ? null : starBtn, h('a.btn.primary', { href: `#/train?mode=learn&opening=${op.id}` }, '📘 Learn all lines'), h('a.btn', { href: `#/train?mode=drill&opening=${op.id}` }, '🎯 Practice all'), op.category !== 'traps' && !isGuest() ? h('a.btn', { href: `#/play?opening=${op.id}` }, '🤝 Play it vs Coach') : null),
+    h('h3', 'Lines'), linesBox,
+    h('div.viewer', h('div.nav-row',
+      h('button.btn.icon', { onclick: () => go(0) }, '⏮'), h('button.btn.icon', { onclick: () => go(ply - 1) }, '◀'),
+      h('button.btn.icon', { onclick: () => go(ply + 1) }, '▶'), h('button.btn.icon', { onclick: () => go(current.moves.length) }, '⏭'),
+      h('button.btn.icon', { title: 'Flip', onclick: () => board.flip() }, '⇅')),
+      goalBox, moveBox, commentBox),
+  );
+
+  function drawLines() {
+    linesBox.innerHTML = '';
+    op.lineIds.forEach(lid => {
+      const l = getLine(lid);
+      const st = cardState(lid);
+      const status = !st ? 'new' : st.due <= Date.now() ? 'due' : 'ok';
+      linesBox.append(h('div.line-row', { class: l === current ? 'active' : '', onclick: () => { current = l; go(0); drawLines(); } },
+        h('span.status', { class: status, title: status === 'new' ? 'Not learned yet' : status === 'due' ? 'Due for review' : `Next review in ${Math.ceil((st.due - Date.now()) / 86400000)}d` }),
+        h('span.grow', l.name),
+        h('span.muted.small', `${Math.ceil(l.moves.length / 2)} moves`),
+        h('a.btn.sm', { href: `#/train?mode=learn&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Learn'),
+        h('a.btn.sm', { href: `#/train?mode=drill&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Practice')));
+    });
+  }
+
+  function go(p) {
+    p = Math.max(0, Math.min(current.moves.length, p));
+    const forward = p === ply + 1;
+    ply = p;
+    const fen = ply === 0 ? new Chess().fen() : current.moves[ply - 1].after;
+    const last = ply ? current.moves[ply - 1] : null;
+    board.setPosition(fen, { lastMove: last ? [last.from, last.to] : null, animate: forward });
+    if (forward && last) moveSound(last.san);
+    goalBox.innerHTML = '';
+    goalBox.append(h('b', current.name), current.goal ? h('div', '🎯 ', current.goal) : null);
+    const nextMv = current.moves[ply];
+    board.setArrows(nextMv ? [{ from: nextMv.from, to: nextMv.to, color: nextMv.color === op.side ? 'green' : 'blue' }] : []);
+    moveBox.innerHTML = '';
+    current.moves.forEach((m, i) => moveBox.append(h('span.mv', { class: (i === ply - 1 ? 'cur ' : '') + (m.comment ? 'has-c' : ''), onclick: () => go(i + 1) }, plyLabel(i, m.san))));
+    commentBox.textContent = last?.comment || (ply === 0 ? 'Use ▶ or the → key to step through the line. Green arrows are your moves, blue arrows are your opponent\'s.' : '');
+  }
+  const onKey = e => { if (e.key === 'ArrowRight') go(ply + 1); if (e.key === 'ArrowLeft') go(ply - 1); };
+  window.addEventListener('keydown', onKey);
+  drawLines();
+  go(0);
+  return () => { board.destroy(); window.removeEventListener('keydown', onKey); };
+}
