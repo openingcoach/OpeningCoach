@@ -18,7 +18,7 @@ export function signupWall(title, text) {
   return h('div.card.premium-wall.signup-wall',
     h('div.auth-logo', '🔒'),
     h('h1', title || 'Create a free account to unlock this'),
-    h('p', text || 'Sign up with your email, free, no password. You get every opening, unlimited puzzles, ' +
+    h('p', text || 'Create a free account in a minute. You get every opening, unlimited puzzles, ' +
       'analysis of your own chess.com games, Play vs Coach, and your training progress saved on all your devices.'),
     h('div.btn-row.center',
       h('a.btn.primary.big', { href: '#/signup' }, 'Sign up free'),

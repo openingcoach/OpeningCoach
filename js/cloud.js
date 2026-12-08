@@ -31,10 +31,10 @@ function normSession(r) {
   };
 }
 
-async function authFetch(path, body, { token } = {}) {
+async function authFetch(path, body, { token, method = 'POST' } = {}) {
   const headers = { apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
-  const r = await fetch(base() + '/auth/v1/' + path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const r = await fetch(base() + '/auth/v1/' + path, { method, headers, body: JSON.stringify(body || {}) });
   const txt = await r.text();
   let j = {}; try { j = txt ? JSON.parse(txt) : {}; } catch {}
   if (!r.ok) throw new Error(friendlyError(j, r.status));
@@ -43,69 +43,107 @@ async function authFetch(path, body, { token } = {}) {
 
 function friendlyError(j, status) {
   const msg = j.msg || j.error_description || j.message || j.error || `Error ${status}`;
-  if (/expired|invalid/i.test(msg) && /token|otp/i.test(msg)) return 'That code is wrong or has expired. Check the latest email or request a new code.';
+  if (/invalid login credentials/i.test(msg)) return 'WRONG_LOGIN';
+  if (/email not confirmed/i.test(msg)) return 'NOT_CONFIRMED';
+  if (/already (been )?registered|already exists/i.test(msg)) return 'EMAIL_EXISTS';
+  if (/database error saving new user/i.test(msg)) return 'USERNAME_TAKEN';
+  if (/should be different/i.test(msg)) return 'The new password must be different from your old one.';
+  if (/password should be|weak password/i.test(msg)) return 'Please choose a longer, stronger password (at least 8 characters).';
+  if (/expired|invalid/i.test(msg) && /token|otp|link/i.test(msg)) return 'This link has expired or was already used. Please request a new one.';
   if (status === 429 || /rate limit/i.test(msg)) return 'Too many attempts. Please wait a minute and try again.';
   if (/signups not allowed/i.test(msg)) return 'New sign-ups are currently closed.';
   return msg;
 }
 
+// Public (not signed in) database functions: account_exists, login_email.
+async function anonRpc(fn, args) {
+  const r = await fetch(base() + '/rest/v1/rpc/' + fn, {
+    method: 'POST', body: JSON.stringify(args),
+    headers: { apikey: CONFIG.supabaseAnonKey, Authorization: 'Bearer ' + CONFIG.supabaseAnonKey, 'Content-Type': 'application/json' },
+  });
+  const txt = await r.text();
+  let j = null; try { j = txt ? JSON.parse(txt) : null; } catch {}
+  if (!r.ok) throw new Error(j?.message || `Request failed (${r.status})`);
+  return j;
+}
+
 // ---------------- auth ----------------
-export async function sendCode(email) {
-  // Where the link in the email should bring the user back to (this site). The native app has no
-  // public address, so there the link falls back to the "Site URL" set in Supabase.
+// Accounts have a username + password. Only two things are sent by email: the link that confirms
+// a new account, and the "reset your password" link.
+export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+
+// Where links in emails should bring the user back to (this site). The native app has no public
+// address, so there the link falls back to the "Site URL" set in Supabase.
+function redirectQuery() {
   const here = location.origin + location.pathname;
-  const q = /^https?:/.test(location.protocol) && !window.Capacitor && !/^(localhost|127\.)/.test(location.hostname)
+  return /^https?:/.test(location.protocol) && !window.Capacitor && !/^(localhost|127\.)/.test(location.hostname)
     ? '?redirect_to=' + encodeURIComponent(here) : '';
-  await authFetch('otp' + q, { email: email.trim().toLowerCase(), create_user: true });
 }
 
-// The user clicked the link in the sign-in email: Supabase sends them back with the session
-// (or an error) in the URL fragment, e.g. #access_token=...&refresh_token=...  or  #error=...
-async function consumeEmailLink() {
-  const raw = location.hash.replace(/^#\/?/, '');
-  if (!/(^|&)(access_token|error|error_code)=/.test(raw)) return;
-  const p = new URLSearchParams(raw);
-  history.replaceState(null, '', location.pathname + location.search + '#/coach');
-  if (!p.get('access_token')) {
-    const why = p.get('error_description') || p.get('error') || 'The sign-in link did not work.';
-    sessionStorage.setItem('otc.authError', /expired|invalid/i.test(why)
-      ? 'This sign-in link has expired or was already used. Request a new code below.' : why.replace(/\+/g, ' '));
-    return;
-  }
-  const at = p.get('access_token');
-  const r = await fetch(base() + '/auth/v1/user', { headers: { apikey: CONFIG.supabaseAnonKey, Authorization: 'Bearer ' + at } });
-  if (!r.ok) { sessionStorage.setItem('otc.authError', 'The sign-in link could not be verified. Please request a new code.'); return; }
-  const user = await r.json();
-  const s = normSession({ access_token: at, refresh_token: p.get('refresh_token'), expires_in: +p.get('expires_in') || 3600, expires_at: +p.get('expires_at') || 0, user });
-  const prevUid = localStorage.getItem(UID_KEY);
-  if (prevUid && prevUid !== s.user.id) clearLocalData();
-  saveSession(s);
-  localStorage.setItem(UID_KEY, s.user.id);
-  await safeInitialSync();
+export class AuthError extends Error {
+  constructor(code, message) { super(message || code); this.code = code; }
 }
 
-// Once the code is accepted the user IS signed in (Supabase has used the code up), so a failing
-// progress sync must never be reported as "wrong code": it is retried later instead.
-async function safeInitialSync() {
-  try { await withTimeout(initialSync(), 10000); }
-  catch (e) {
-    console.warn('Initial sync failed', e);
-    localStorage.setItem(DIRTY_KEY, '1');
-    track('sync_error', { where: 'signin', msg: String(e?.message || e).slice(0, 200) });
-  }
+export async function accountExists(email, username) {
+  try { return await anonRpc('account_exists', { p_email: email || null, p_username: username || null }) || {}; }
+  catch (e) { console.warn('account_exists', e); return {}; } // check unavailable: sign-up itself still refuses duplicates
 }
 
-export async function verifyCode(email, code) {
-  email = email.trim().toLowerCase(); code = code.replace(/\s/g, '');
-  // 'email' covers both new sign-ups and returning users; older Supabase versions want 'signup'
-  // for the first email of a new account, so fall back to that.
-  let r, err;
-  for (const type of ['email', 'signup', 'magiclink']) {
-    try { r = await authFetch('verify', { type, email, token: code }); break; }
-    catch (e) { err = err || e; if (!/wrong or has expired/.test(e.message)) break; }
+// Returns { confirm: true } when a confirmation email was sent, or signs in right away when
+// email confirmation is switched off in Supabase.
+export async function signUp(email, username, password) {
+  email = email.trim().toLowerCase(); username = username.trim();
+  const ex = await accountExists(email, username);
+  if (ex.email) throw new AuthError('EMAIL_EXISTS');
+  if (ex.username) throw new AuthError('USERNAME_TAKEN');
+  let r;
+  try { r = await authFetch('signup' + redirectQuery(), { email, password, data: { username } }); }
+  catch (e) { throw /^[A-Z_]+$/.test(e.message) ? new AuthError(e.message) : e; }
+  // Supabase answers an already-confirmed email with a fake user that has no identities.
+  const u = r.user || r;
+  if (Array.isArray(u.identities) && u.identities.length === 0) throw new AuthError('EMAIL_EXISTS');
+  if (r.access_token) { await startSession(r); return { confirm: false }; }
+  return { confirm: true };
+}
+
+// login: email or username.
+export async function signIn(login, password) {
+  login = login.trim();
+  let email = login.toLowerCase();
+  if (!login.includes('@')) {
+    email = null;
+    try { email = await anonRpc('login_email', { p_login: login, p_password: password }); }
+    catch (e) { console.warn('login_email', e); }
+    if (!email) throw new AuthError('WRONG_LOGIN');
   }
-  if (!r) throw err;
-  if (!r.access_token) throw new Error('Verification failed.');
+  let r;
+  try { r = await authFetch('token?grant_type=password', { email, password }); }
+  catch (e) { throw /^[A-Z_]+$/.test(e.message) ? new AuthError(e.message, email) : e; }
+  await startSession(r);
+}
+
+export async function resendConfirmation(email) {
+  await authFetch('resend' + redirectQuery(), { type: 'signup', email: email.trim().toLowerCase() });
+}
+
+export async function requestPasswordReset(email) {
+  await authFetch('recover' + redirectQuery(), { email: email.trim().toLowerCase() });
+}
+
+export async function updatePassword(password) {
+  await authFetch('user', { password }, { token: await token(), method: 'PUT' });
+}
+
+export async function setUsername(name) {
+  const u = await rpc('set_username', { p_username: name.trim() });
+  cloud.profile = { ...(cloud.profile || {}), username: u };
+  window.dispatchEvent(new Event('cloud-profile'));
+  return u;
+}
+export const username = () => cloud.profile?.username || '';
+
+async function startSession(r) {
+  if (!r.access_token) throw new Error('Sign-in failed.');
   const s = normSession(r);
   // A different person used this browser before: don't mix their progress with this account.
   const prevUid = localStorage.getItem(UID_KEY);
@@ -113,7 +151,39 @@ export async function verifyCode(email, code) {
   saveSession(s);
   localStorage.setItem(UID_KEY, s.user.id);
   await safeInitialSync();
-  return s;
+}
+
+// The user clicked a link in an email (confirm account / reset password): Supabase sends them
+// back with the session (or an error) in the URL fragment: #access_token=...&type=signup|recovery
+async function consumeEmailLink() {
+  const raw = location.hash.replace(/^#\/?/, '');
+  if (!/(^|&)(access_token|error|error_code)=/.test(raw)) return;
+  const p = new URLSearchParams(raw);
+  const type = p.get('type');
+  history.replaceState(null, '', location.pathname + location.search + (type === 'recovery' ? '#/new-password' : '#/coach'));
+  if (!p.get('access_token')) {
+    const why = p.get('error_description') || p.get('error') || 'The link did not work.';
+    sessionStorage.setItem('otc.authError', /expired|invalid/i.test(why)
+      ? 'This link has expired or was already used. Log in, or request a new link with "Forgot password?".' : why.replace(/\+/g, ' '));
+    history.replaceState(null, '', location.pathname + location.search + '#/login');
+    return;
+  }
+  const at = p.get('access_token');
+  const r = await fetch(base() + '/auth/v1/user', { headers: { apikey: CONFIG.supabaseAnonKey, Authorization: 'Bearer ' + at } });
+  if (!r.ok) { sessionStorage.setItem('otc.authError', 'The link could not be verified. Please try again.'); return; }
+  const user = await r.json();
+  await startSession({ access_token: at, refresh_token: p.get('refresh_token'), expires_in: +p.get('expires_in') || 3600, expires_at: +p.get('expires_at') || 0, user });
+  if (type === 'signup') sessionStorage.setItem('otc.authWelcome', '1');
+}
+
+// Once signed in, a failing progress sync must never block the sign-in: it is retried later.
+async function safeInitialSync() {
+  try { await withTimeout(initialSync(), 10000); }
+  catch (e) {
+    console.warn('Initial sync failed', e);
+    localStorage.setItem(DIRTY_KEY, '1');
+    track('sync_error', { where: 'signin', msg: String(e?.message || e).slice(0, 200) });
+  }
 }
 
 async function refresh() {

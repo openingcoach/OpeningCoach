@@ -77,24 +77,24 @@ export function renderAdmin(root) {
   async function users() {
     const rows = await rest('profiles?select=*&order=last_seen_at.desc.nullslast&limit=2000');
     const wrap = h('div');
-    const q = h('input.search', { placeholder: 'Search email or chess.com name…', oninput: () => fill() });
+    const q = h('input.search', { placeholder: 'Search username, email or chess.com name…', oninput: () => fill() });
     const tbody = h('tbody');
     const detail = h('div.user-detail');
     wrap.append(h('div.toolbar', q, h('div.grow'), h('span.muted', `${rows.length} users`),
       h('button.btn', { onclick: () => downloadCsv(rows) }, '⬇ Export CSV')),
-      h('div.table-wrap', h('table.data', h('thead', h('tr', ['Email', 'chess.com', 'Joined', 'Last seen', 'Visits', 'Time', 'Plan', ''].map(c => h('th', c)))), tbody)),
+      h('div.table-wrap', h('table.data', h('thead', h('tr', ['User', 'chess.com', 'Joined', 'Last seen', 'Visits', 'Time', 'Plan', ''].map(c => h('th', c)))), tbody)),
       detail);
     function fill() {
       const s = q.value.toLowerCase();
       tbody.innerHTML = '';
-      for (const u of rows.filter(u => !s || (u.email || '').toLowerCase().includes(s) || (u.chesscom_username || '').toLowerCase().includes(s))) {
+      for (const u of rows.filter(u => !s || (u.email || '').toLowerCase().includes(s) || (u.username || '').toLowerCase().includes(s) || (u.chesscom_username || '').toLowerCase().includes(s))) {
         const plan = h('select.sm', { onchange: async e => {
           try { await rest(`profiles?id=eq.${u.id}`, { method: 'PATCH', body: { plan: e.target.value }, prefer: 'return=minimal' }); u.plan = e.target.value; toast('Plan updated'); }
           catch (err) { toast(err.message, 'bad'); e.target.value = u.plan; }
         } }, h('option', { value: 'free' }, 'free'), h('option', { value: 'premium' }, 'premium'));
         plan.value = u.plan;
         tbody.append(h('tr',
-          h('td', u.email, u.is_admin ? h('span.chip', ' admin') : null),
+          h('td', u.username ? h('b', u.username) : null, u.username ? h('div.small.muted', u.email) : u.email, u.is_admin ? h('span.chip', ' admin') : null),
           h('td', u.chesscom_username ? h('a', { href: `https://www.chess.com/member/${encodeURIComponent(u.chesscom_username)}`, target: '_blank', rel: 'noopener' }, u.chesscom_username) : '–'),
           h('td', { title: u.created_at }, fmtDate(u.created_at)),
           h('td', { title: u.last_seen_at || '' }, u.last_seen_at ? timeAgo(new Date(u.last_seen_at).getTime()) : 'never'),
@@ -190,7 +190,7 @@ function describe(e) {
 }
 
 function downloadCsv(rows) {
-  const cols = ['email', 'chesscom_username', 'created_at', 'last_seen_at', 'sessions', 'total_seconds', 'plan', 'language', 'country'];
+  const cols = ['email', 'username', 'chesscom_username', 'created_at', 'last_seen_at', 'sessions', 'total_seconds', 'plan', 'language', 'country'];
   const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
   const a = document.createElement('a');

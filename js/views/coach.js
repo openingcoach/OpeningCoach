@@ -228,7 +228,7 @@ function renderGuestHome(root) {
       h('div.btn-row.center',
         h('a.btn.primary.big', { href: '#/signup' }, 'Sign up free'),
         h('a.btn.big', { href: '#/login' }, 'Log in')),
-      h('p.muted.small', 'Free, no password: we email you a code. Or try it as a guest below.')),
+      h('p.muted.small', 'Free: just an email, a username and a password. Or try it as a guest below.')),
     h('h2', 'Try it now as a guest'),
     h('div.guest-cards',
       ...free.map(o => h('div.card',

@@ -41,12 +41,20 @@ create table if not exists public.user_data (
   updated_at  timestamptz not null default now()
 );
 
+-- Usernames (log in with username or email + password). Unique, case-insensitive.
+alter table public.profiles add column if not exists username text;
+alter table public.profiles drop constraint if exists profiles_username_format;
+alter table public.profiles add constraint profiles_username_format
+  check (username is null or username ~ '^[A-Za-z0-9_]{3,20}$');
+create unique index if not exists profiles_username_key on public.profiles (lower(username));
+
 -- ============================================================ sign-up trigger
 
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, email) values (new.id, new.email)
+  insert into public.profiles (id, email, username)
+  values (new.id, new.email, nullif(trim(new.raw_user_meta_data ->> 'username'), ''))
   on conflict (id) do nothing;
   return new;
 end $$;
@@ -84,7 +92,7 @@ begin
     country           = coalesce(left(p_country, 60), country)
   where id = auth.uid()
   returning * into r;
-  return json_build_object('plan', r.plan, 'is_admin', r.is_admin, 'created_at', r.created_at);
+  return json_build_object('plan', r.plan, 'is_admin', r.is_admin, 'created_at', r.created_at, 'username', r.username);
 end $$;
 
 -- ============================================================ table access
@@ -211,6 +219,53 @@ revoke execute on function public.admin_overview() from public, anon;
 revoke execute on function public.admin_daily(integer) from public, anon;
 revoke execute on function public.admin_usage(integer) from public, anon;
 revoke execute on function public.admin_devices(integer) from public, anon;
+
+-- ============================================================ accounts (username + password)
+
+-- Sign-up form: is this email / username already registered?
+-- An email that signed up but never confirmed does not count (signing up again re-sends the link),
+-- and a username held by that same unconfirmed email is not "taken" either.
+create or replace function public.account_exists(p_email text default null, p_username text default null)
+returns json language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'email', exists (select 1 from auth.users u
+                     where lower(u.email) = lower(trim(p_email)) and u.email_confirmed_at is not null),
+    'username', exists (select 1 from public.profiles p join auth.users u on u.id = p.id
+                        where lower(p.username) = lower(trim(p_username))
+                          and (u.email_confirmed_at is not null or lower(u.email) <> lower(coalesce(trim(p_email), '')))));
+$$;
+
+-- Log in with a username: returns the account's email ONLY when the password is right,
+-- so nobody can look up someone else's email from their username.
+create or replace function public.login_email(p_login text, p_password text)
+returns text language sql stable security definer set search_path = public, extensions as $$
+  select u.email from public.profiles p join auth.users u on u.id = p.id
+  where lower(p.username) = lower(trim(p_login))
+    and coalesce(u.encrypted_password, '') <> ''
+    and u.encrypted_password = crypt(p_password, u.encrypted_password)
+  limit 1;
+$$;
+
+-- Signed-in users without a username (older accounts) can choose one in Settings.
+create or replace function public.set_username(p_username text)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if p_username !~ '^[A-Za-z0-9_]{3,20}$' then
+    raise exception 'Usernames are 3-20 letters, digits or _';
+  end if;
+  if exists (select 1 from profiles where lower(username) = lower(p_username) and id <> auth.uid()) then
+    raise exception 'That username is taken';
+  end if;
+  update profiles set username = p_username where id = auth.uid();
+  return p_username;
+end $$;
+
+grant usage on schema public to anon;
+grant execute on function public.account_exists(text, text) to anon, authenticated;
+grant execute on function public.login_email(text, text) to anon, authenticated;
+grant execute on function public.set_username(text) to authenticated;
+revoke execute on function public.set_username(text) from public, anon;
 
 -- ============================================================ make yourself admin
 -- 1) Sign in to your website once with your own email (so your account exists).

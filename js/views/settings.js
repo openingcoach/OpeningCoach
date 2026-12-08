@@ -5,7 +5,7 @@ import { idbClear } from '../idb.js';
 import { state } from '../state.js';
 import { notifyWrite } from '../track.js';
 import { CONFIG } from '../config.js';
-import { cloud, userEmail, syncStatus, syncNow } from '../cloud.js';
+import { cloud, userEmail, syncStatus, syncNow, username, setUsername, updatePassword, USERNAME_RE } from '../cloud.js';
 
 const PREVIEW_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
 
@@ -22,9 +22,30 @@ export function renderSettings(root) {
     const line = st.error
       ? h('p.feedback.bad', '⚠ Your progress could not be saved to your account: ', st.error)
       : h('p.small', st.at ? `✓ Progress saved to your account (last: ${new Date(st.at).toLocaleString()})${st.pending ? ' · new changes are saved in a few seconds' : ''}` : 'Progress not saved yet.');
+    // Older accounts have no username yet: let them pick one.
+    const unInput = h('input.auth-input', { placeholder: 'Choose a username', maxlength: 20, autocapitalize: 'off' });
+    const userRow = username()
+      ? h('p', 'Username: ', h('b', username()))
+      : h('form.inline-form', { onsubmit: async e => {
+          e.preventDefault();
+          if (!USERNAME_RE.test(unInput.value.trim())) return toast('Usernames are 3–20 letters, digits or _', 'bad');
+          try { await setUsername(unInput.value); toast('Username saved ✓', 'good'); redraw(); }
+          catch (err) { toast(err.message, 'bad'); }
+        } }, unInput, h('button.btn', { type: 'submit' }, 'Save'));
+    const pw1 = h('input.auth-input', { type: 'password', placeholder: 'New password (8+ characters)', autocomplete: 'new-password' });
+    const pw2 = h('input.auth-input', { type: 'password', placeholder: 'Repeat new password', autocomplete: 'new-password' });
+    const pwForm = h('details', h('summary', 'Change password'),
+      h('form.pw-form', { onsubmit: async e => {
+        e.preventDefault();
+        if (pw1.value.length < 8) return toast('At least 8 characters, please', 'bad');
+        if (pw1.value !== pw2.value) return toast('The two passwords are not the same', 'bad');
+        try { await updatePassword(pw1.value); toast('Password changed ✓', 'good'); redraw(); }
+        catch (err) { toast(err.message, 'bad'); }
+      } }, pw1, pw2, h('button.btn', { type: 'submit' }, 'Save new password')));
     grid.append(h('div.card', h('h2', 'Account'),
-      h('p', 'Signed in as ', h('b', userEmail())), line,
-      h('button.btn', { onclick: async e => { e.target.disabled = true; const ok = await syncNow(); toast(ok ? 'Progress saved ✓' : 'Saving failed: ' + (cloud.syncError || 'unknown error'), ok ? 'good' : 'bad'); redraw(); } }, '☁ Save now')));
+      userRow, h('p', 'Email: ', h('b', userEmail())), line,
+      h('button.btn', { onclick: async e => { e.target.disabled = true; const ok = await syncNow(); toast(ok ? 'Progress saved ✓' : 'Saving failed: ' + (cloud.syncError || 'unknown error'), ok ? 'good' : 'bad'); redraw(); } }, '☁ Save now'),
+      pwForm));
   }
 
   // App theme

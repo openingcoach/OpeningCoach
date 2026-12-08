@@ -12,7 +12,7 @@ import { renderGames } from './views/games.js';
 import { renderExplorer } from './views/explorer.js';
 import { renderSettings } from './views/settings.js';
 import { renderAdmin } from './views/admin.js';
-import { cloud, isAdmin, isPremium, userEmail, signOut } from './cloud.js';
+import { cloud, isAdmin, isPremium, userEmail, username, signOut } from './cloud.js';
 import { CONFIG } from './config.js';
 import { track } from './track.js';
 import { isGuest, routeLocked, signupWall } from './access.js';
@@ -66,7 +66,7 @@ function drawNav(route) {
   }
   if (cloud.session) {
     nav.append(h('div.nav-account',
-      h('span.nav-label.small.muted', { title: userEmail() }, userEmail()),
+      h('a.nav-label.small.muted.nav-me', { href: '#/settings', title: userEmail() }, username() ? '👤 ' + username() : userEmail()),
       cloud.profile?.plan === 'premium' ? h('span.chip.premium', 'Premium') : null,
       h('button.btn.sm.nav-logout', { title: 'Sign out', onclick: () => { if (confirm('Sign out? Your progress is saved to your account.')) signOut(); } }, '⎋ Sign out')));
   }
@@ -98,10 +98,13 @@ function render() {
     settings: () => renderSettings(main),
     login: () => renderLogin(main, 'login'),
     signup: () => renderLogin(main, 'signup'),
+    forgot: () => renderLogin(main, 'forgot'),
+    'new-password': () => renderLogin(main, 'new-password'),
     admin: () => isAdmin() ? renderAdmin(main) : main.append(h('p.muted', 'Admins only.')),
   };
   let known = views[route] ? route : 'coach';
-  if ((known === 'login' || known === 'signup') && !isGuest()) known = 'coach'; // already signed in / no accounts
+  if (['login', 'signup', 'forgot'].includes(known) && !isGuest()) known = 'coach'; // already signed in / no accounts
+  if (known === 'new-password' && !cloud.session) known = isGuest() ? 'forgot' : 'coach';
   if (known !== lastTracked) { track('page', { route: known }); lastTracked = known; }
   if (routeLocked(known)) { main.append(signupWall()); return; }
   if ((CONFIG.premiumRoutes || []).includes(known) && !isPremium()) { premiumWall(main, known); return; }
@@ -111,7 +114,7 @@ function render() {
 
 window.addEventListener('hashchange', render);
 // the admin menu / premium badge appear once the server tells us the user's plan
-window.addEventListener('cloud-profile', () => { const { route } = parseHash(); if (route === 'admin') render(); else drawNav(route); });
+window.addEventListener('cloud-profile', () => { const { route } = parseHash(); if (route === 'admin' || route === 'settings') render(); else drawNav(route); });
 
 // Re-render data-driven pages when the state changes (but never interrupt a training session or the board views).
 onState(() => {
