@@ -4,6 +4,7 @@ import { Board } from '../board.js';
 import { h, sound, moveSound, toast, plyLabel } from '../ui.js';
 import { settings } from '../settings.js';
 import { openingLocked, signupWall } from '../access.js';
+import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText } from '../evals.js';
 import {
   getLine, getOpening, dueLines, newLines, dueMistakeCards, recordReview, markLearned,
   repertoireIndex, fenKey, cardState, getMistakeCards,
@@ -37,7 +38,8 @@ export function renderTrain(root, params) {
 
   const boardEl = h('div.board-host');
   const panel = h('div.panel.train-panel');
-  root.append(h('div.board-layout', boardEl, panel));
+  const bar = createEvalBar();
+  root.append(h('div.board-layout.with-eval', h('div.board-col', bar.el, boardEl), panel));
 
   let chess, line, card, plyIdx, mistakesThis, wrongTries, userColor, learning, finished;
   const board = new Board(boardEl, {
@@ -45,6 +47,10 @@ export function renderTrain(root, params) {
     fen: () => chess.fen(),
     onMove: (from, to, promo) => handleUserMove(from, to, promo),
   });
+  board.onOrientation = o => bar.setOrientation(o);
+  const chip = evalChip();
+  // update the evaluation bar + text for the current position
+  function showEval() { bar.show(chess.fen(), v => setEvalChip(chip, v, userColor)); }
 
   if (!queue.length) {
     panel.append(
@@ -73,7 +79,7 @@ export function renderTrain(root, params) {
   const btnFlip = h('button.btn.icon', { title: 'Flip board', onclick: () => board.flip() }, '⇅');
   panel.append(
     h('div.train-head', modeEl, counterEl, btnFlip),
-    titleEl, movesEl, commentEl, feedbackEl,
+    titleEl, chip, movesEl, commentEl, feedbackEl,
     h('div.btn-row', btnHint, btnShow, btnRestart, btnNext),
     h('div.muted.small', 'Tip: drag or click pieces. Right-click to draw arrows.'),
   );
@@ -94,13 +100,18 @@ export function renderTrain(root, params) {
       modeEl.textContent = learning ? 'LEARN' : 'PRACTICE';
       modeEl.className = 'chip mode ' + (learning ? 'learn' : 'drill');
       titleEl.innerHTML = '';
-      titleEl.append(h('div.op-name', line.opening.name), h('div.line-name', line.name), line.goal ? h('div.line-goal', h('b', '🎯 Goal: '), line.goal) : null);
+      const outcome = h('div.line-outcome');
+      titleEl.append(h('div.op-name', line.opening.name), h('div.line-name', line.name), line.goal ? h('div.line-goal', h('b', '🎯 Goal: '), line.goal) : null, outcome);
+      const thisLine = line;
+      evalWhite(line.moves[line.moves.length - 1].after).then(v => { if (line === thisLine) outcome.append(h('b', '🏁 Where this line leads: '), outcomeText(v, line.side), '.'); }).catch(() => {});
       chess = new Chess();
       plyIdx = 0;
       board.setOrientation(userColor === 'w' ? 'white' : 'black');
+      bar.setOrientation(board.orientation);
       board.movableColor = userColor;
       board.interactive = true;
       board.setPosition(chess.fen(), { animate: false });
+      showEval();
       commentEl.textContent = learning ? (line.goal ? 'Follow the arrows and read the explanation after each move.' : (line.opening.summary || '')) : 'Play the moves of this line from memory.';
       renderMoves();
       setTimeout(autoPlay, 350);
@@ -114,9 +125,11 @@ export function renderTrain(root, params) {
       titleEl.append(h('div.op-name', card.family || 'Position from your games'), h('div.line-name', `You played ${card.played} here${card.count > 1 ? ` (${card.count}×)` : ''}. Find the better move.`));
       chess = new Chess(card.fen);
       board.setOrientation(userColor === 'w' ? 'white' : 'black');
+      bar.setOrientation(board.orientation);
       board.movableColor = userColor;
       board.interactive = true;
       board.setPosition(chess.fen(), { animate: false });
+      showEval();
       commentEl.textContent = 'Find the best move for ' + (userColor === 'w' ? 'White' : 'Black') + '.';
       movesEl.innerHTML = '';
     }
@@ -148,6 +161,7 @@ export function renderTrain(root, params) {
     board.setPosition(chess.fen(), { lastMove: [r.from, r.to], check: chess.inCheck() ? kingSquare() : null });
     plyIdx++;
     renderMoves();
+    showEval();
     return r;
   }
 
@@ -215,6 +229,7 @@ export function renderTrain(root, params) {
       chess.move(mv.san);
       moveSound(mv.san);
       board.setPosition(chess.fen(), { lastMove: [mv.from, mv.to] });
+      showEval();
       board.setMarks({ [mv.to]: 'good' });
       sound.good();
       feedbackEl.textContent = `✓ Correct! ${card.best} is the best move.`;
@@ -265,8 +280,19 @@ export function renderTrain(root, params) {
     feedbackEl.textContent = `The move is ${exp.san}.`; feedbackEl.className = 'feedback warn';
   }
 
+  function outcomeBox() {
+    const box = h('div.outcome-box');
+    const l = line;
+    evalWhite(chess.fen()).then(v => {
+      box.append(h('b', '🏁 End of the line: '), outcomeText(v, l.side), '.',
+        h('div.small.muted', 'Winning chances are estimated from the engine evaluation, for two players of equal strength.'));
+    }).catch(() => box.remove());
+    return box;
+  }
+
   function finishLine() {
     if (finished) return;
+    if (line) { panel.querySelector('.outcome-box')?.remove(); feedbackEl.after(outcomeBox()); }
     if (learning) {
       markLearned(line.id);
       finished = true;
@@ -298,6 +324,7 @@ export function renderTrain(root, params) {
   }
 
   function next() {
+    panel.querySelector('.outcome-box')?.remove();
     qi++;
     if (qi >= queue.length) return summary();
     startCard();

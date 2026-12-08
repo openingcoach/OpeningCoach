@@ -112,6 +112,7 @@ export class Board {
     this.renderSquares();
     for (const [sq, el] of Object.entries(this.pieces)) this.placeEl(el, sq);
     this.drawArrows();
+    this.onOrientation?.(o);
   }
   flip() { this.setOrientation(this.orientation === 'white' ? 'black' : 'white'); }
 

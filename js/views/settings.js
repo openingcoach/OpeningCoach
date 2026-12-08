@@ -5,6 +5,7 @@ import { idbClear } from '../idb.js';
 import { state } from '../state.js';
 import { notifyWrite } from '../track.js';
 import { CONFIG } from '../config.js';
+import { cloud, userEmail, syncStatus, syncNow } from '../cloud.js';
 
 const PREVIEW_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
 
@@ -14,6 +15,17 @@ export function renderSettings(root) {
 
   const grid = h('div.settings-grid');
   root.append(grid);
+
+  // Account + cloud save status
+  if (cloud.session) {
+    const st = syncStatus();
+    const line = st.error
+      ? h('p.feedback.bad', '⚠ Your progress could not be saved to your account: ', st.error)
+      : h('p.small', st.at ? `✓ Progress saved to your account (last: ${new Date(st.at).toLocaleString()})${st.pending ? ' · new changes are saved in a few seconds' : ''}` : 'Progress not saved yet.');
+    grid.append(h('div.card', h('h2', 'Account'),
+      h('p', 'Signed in as ', h('b', userEmail())), line,
+      h('button.btn', { onclick: async e => { e.target.disabled = true; const ok = await syncNow(); toast(ok ? 'Progress saved ✓' : 'Saving failed: ' + (cloud.syncError || 'unknown error'), ok ? 'good' : 'bad'); redraw(); } }, '☁ Save now')));
+  }
 
   // App theme
   grid.append(h('div.card', h('h2', 'App theme'),

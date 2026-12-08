@@ -2,11 +2,11 @@
 // Code (HTML/JS/CSS) is network-first, so updates arrive immediately when online.
 // Big static files (engine, puzzles, pieces, icons) are cache-first.
 // Requests to other sites (chess.com, Supabase) are never cached.
-const VERSION = 'oc-v1';
+const VERSION = 'oc-v2';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'vendor/chess.js', 'vendor/stockfish/stockfish.js', 'vendor/stockfish/stockfish.wasm',
-  'data/puzzles.json', 'assets/icons/icon-192.png', 'assets/avatar.svg',
+  'data/puzzles.json', 'data/evals.json', 'assets/icons/icon-192.png', 'assets/avatar.svg',
 ];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,8 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-const isStatic = url => /\/(vendor|assets|data)\//.test(url.pathname);
+// evals.json may be improved later, so it is fetched fresh like the code (cache only when offline)
+const isStatic = url => /\/(vendor|assets|data)\//.test(url.pathname) && !url.pathname.endsWith('/evals.json');
 
 self.addEventListener('fetch', e => {
   const req = e.request;

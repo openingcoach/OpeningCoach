@@ -12,6 +12,7 @@ export const cloud = {
   enabled: cloudEnabled(),
   session: null,        // { access_token, refresh_token, expires_at, user: { id, email } }
   profile: null,        // { plan, is_admin, created_at }
+  syncError: null,      // last error while saving progress (shown in Settings)
 };
 
 const base = () => CONFIG.supabaseUrl.replace(/\/+$/, '');
@@ -80,11 +81,30 @@ async function consumeEmailLink() {
   if (prevUid && prevUid !== s.user.id) clearLocalData();
   saveSession(s);
   localStorage.setItem(UID_KEY, s.user.id);
-  try { await initialSync(); } catch (e) { console.warn('Initial sync failed', e); }
+  await safeInitialSync();
+}
+
+// Once the code is accepted the user IS signed in (Supabase has used the code up), so a failing
+// progress sync must never be reported as "wrong code": it is retried later instead.
+async function safeInitialSync() {
+  try { await withTimeout(initialSync(), 10000); }
+  catch (e) {
+    console.warn('Initial sync failed', e);
+    localStorage.setItem(DIRTY_KEY, '1');
+    track('sync_error', { where: 'signin', msg: String(e?.message || e).slice(0, 200) });
+  }
 }
 
 export async function verifyCode(email, code) {
-  const r = await authFetch('verify', { type: 'email', email: email.trim().toLowerCase(), token: code.trim() });
+  email = email.trim().toLowerCase(); code = code.replace(/\s/g, '');
+  // 'email' covers both new sign-ups and returning users; older Supabase versions want 'signup'
+  // for the first email of a new account, so fall back to that.
+  let r, err;
+  for (const type of ['email', 'signup', 'magiclink']) {
+    try { r = await authFetch('verify', { type, email, token: code }); break; }
+    catch (e) { err = err || e; if (!/wrong or has expired/.test(e.message)) break; }
+  }
+  if (!r) throw err;
   if (!r.access_token) throw new Error('Verification failed.');
   const s = normSession(r);
   // A different person used this browser before: don't mix their progress with this account.
@@ -92,7 +112,7 @@ export async function verifyCode(email, code) {
   if (prevUid && prevUid !== s.user.id) clearLocalData();
   saveSession(s);
   localStorage.setItem(UID_KEY, s.user.id);
-  await initialSync();
+  await safeInitialSync();
   return s;
 }
 
@@ -162,8 +182,10 @@ function applyCloud(keys) {
 
 async function fetchCloudData() {
   const uid = cloud.session.user.id;
-  const rows = await rest(`user_data?select=data,updated_at&user_id=eq.${uid}`);
-  return rows?.[0] || null;
+  try {
+    const rows = await rest(`user_data?select=data,updated_at&user_id=eq.${uid}`);
+    return rows?.[0] || null;
+  } catch (e) { cloud.syncError = String(e?.message || e); throw e; }
 }
 
 export async function pushData({ keepalive = false } = {}) {
@@ -176,8 +198,10 @@ export async function pushData({ keepalive = false } = {}) {
       body: { user_id: cloud.session.user.id, data: { v: 1, keys: collectLocal() }, updated_at: now },
     });
     localStorage.setItem(SYNCED_KEY, now);
+    cloud.syncError = null;
   } catch (e) {
     localStorage.setItem(DIRTY_KEY, '1');
+    cloud.syncError = String(e?.message || e);
     throw e;
   }
 }
@@ -295,4 +319,12 @@ export function userEmail() { return cloud.session?.user?.email || ''; }
 // Let the app tell the server the user's chess.com name (shown in the admin dashboard).
 export function reportChesscom(username) {
   if (cloud.session && username) rpc('touch', { p_chesscom: username }).catch(() => {});
+}
+
+// For the Settings page: when progress was last saved, and whether saving works.
+export function syncStatus() {
+  return { at: localStorage.getItem(SYNCED_KEY), pending: localStorage.getItem(DIRTY_KEY) === '1', error: cloud.syncError };
+}
+export async function syncNow() {
+  try { localStorage.setItem(DIRTY_KEY, '1'); await pushData(); return true; } catch { return false; }
 }

@@ -4,6 +4,7 @@ import { Board } from '../board.js';
 import { h, miniBoard, moveSound, plyLabel } from '../ui.js';
 import { CATEGORIES } from '../data/openings.js';
 import { isGuest, openingLocked, signupWall, GUEST_OPENINGS } from '../access.js';
+import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText, fmtEval, winPct } from '../evals.js';
 import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, lineMastery, cardState } from '../repertoire.js';
 
 let filter = { cat: 'all', side: 'all', q: '', repOnly: false };
@@ -76,12 +77,16 @@ export function renderOpening(root, id) {
   }
   const boardEl = h('div.board-host');
   const side = h('div.panel');
-  root.append(h('div.board-layout', boardEl, side));
+  const bar = createEvalBar();
+  root.append(h('div.board-layout.with-eval', h('div.board-col', bar.el, boardEl), side));
   const orientation = op.side === 'w' ? 'white' : 'black';
+  bar.setOrientation(orientation);
+  const chip = evalChip();
   let current = getLine(op.lineIds[0]);
   let ply = 0;
   const board = new Board(boardEl, { orientation });
   board.interactive = false;
+  board.onOrientation = o => bar.setOrientation(o);
 
   const moveBox = h('div.movelist.clickable');
   const commentBox = h('div.comment');
@@ -103,7 +108,7 @@ export function renderOpening(root, id) {
       h('button.btn.icon', { onclick: () => go(0) }, '⏮'), h('button.btn.icon', { onclick: () => go(ply - 1) }, '◀'),
       h('button.btn.icon', { onclick: () => go(ply + 1) }, '▶'), h('button.btn.icon', { onclick: () => go(current.moves.length) }, '⏭'),
       h('button.btn.icon', { title: 'Flip', onclick: () => board.flip() }, '⇅')),
-      goalBox, moveBox, commentBox),
+      goalBox, chip, moveBox, commentBox),
   );
 
   function drawLines() {
@@ -114,11 +119,23 @@ export function renderOpening(root, id) {
       const status = !st ? 'new' : st.due <= Date.now() ? 'due' : 'ok';
       linesBox.append(h('div.line-row', { class: l === current ? 'active' : '', onclick: () => { current = l; go(0); drawLines(); } },
         h('span.status', { class: status, title: status === 'new' ? 'Not learned yet' : status === 'due' ? 'Due for review' : `Next review in ${Math.ceil((st.due - Date.now()) / 86400000)}d` }),
-        h('span.grow', l.name),
+        endChip(l), h('span.grow', l.name),
         h('span.muted.small', `${Math.ceil(l.moves.length / 2)} moves`),
         h('a.btn.sm', { href: `#/train?mode=learn&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Learn'),
         h('a.btn.sm', { href: `#/train?mode=drill&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Practice')));
     });
+  }
+
+  // badge with the evaluation at the end of a line, from the student's point of view
+  function endChip(l) {
+    const el = h('span.end-chip', { title: 'Evaluation at the end of this line' }, '…');
+    evalWhite(l.moves[l.moves.length - 1].after).then(v => {
+      const mine = op.side === 'b' ? -v : v;
+      el.textContent = fmtEval(v);
+      el.title = `End of line: ${outcomeText(v, op.side)}`;
+      el.classList.add(mine > 35 ? 'good' : mine < -35 ? 'bad' : 'eq');
+    }).catch(() => el.remove());
+    return el;
   }
 
   function go(p) {
@@ -130,7 +147,11 @@ export function renderOpening(root, id) {
     board.setPosition(fen, { lastMove: last ? [last.from, last.to] : null, animate: forward });
     if (forward && last) moveSound(last.san);
     goalBox.innerHTML = '';
-    goalBox.append(h('b', current.name), current.goal ? h('div', '🎯 ', current.goal) : null);
+    const outcome = h('div.line-outcome');
+    goalBox.append(h('b', current.name), current.goal ? h('div', '🎯 ', current.goal) : null, outcome);
+    const ln = current;
+    evalWhite(ln.moves[ln.moves.length - 1].after).then(v => { if (ln === current) outcome.append(h('b', '🏁 Where it leads: '), outcomeText(v, op.side), '.'); }).catch(() => {});
+    bar.show(fen, v => setEvalChip(chip, v, op.side));
     const nextMv = current.moves[ply];
     board.setArrows(nextMv ? [{ from: nextMv.from, to: nextMv.to, color: nextMv.color === op.side ? 'green' : 'blue' }] : []);
     moveBox.innerHTML = '';

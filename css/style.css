@@ -451,3 +451,19 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 }
 .nav-item .nav-label { white-space: nowrap; }
 .btn.link, a.btn.link { box-shadow: none; text-decoration: none; }
+
+/* ---------- Evaluation bar (training / library) ---------- */
+.evalbar.flipped .fill { bottom: auto; top: 0; }
+.evalbar .ev { bottom: 4px; top: auto; }
+.evalbar.flipped .ev { bottom: auto; top: 4px; }
+.evalbar.black-ahead .ev { bottom: auto; top: 4px; color: #eee; }
+.evalbar.flipped.black-ahead .ev { top: auto; bottom: 4px; }
+.evalbar.busy { opacity: .75; }
+.evalbar .fill { transition: height .5s ease; }
+.eval-chip { display: inline-block; margin: 6px 0; padding: 4px 10px; border-radius: 6px; background: var(--panel2); font-size: 13px; font-weight: 600; }
+.eval-chip.good { color: var(--accent2); } .eval-chip.bad { color: var(--danger); }
+.line-outcome { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.line-outcome b { color: var(--text); }
+.end-chip { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 5px; background: var(--panel2); margin-right: 6px; white-space: nowrap; }
+.end-chip.good { color: var(--accent2); } .end-chip.bad { color: var(--danger); }
+.outcome-box { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--panel2); border-left: 4px solid var(--accent); }
