@@ -28,14 +28,12 @@ const NAV = [
   ['train', '🎯', 'Train'],
   ['drills', '🧠', 'My Drills'],
   ['puzzles', '🧩', 'Puzzles'],
-  ['play', '🤝', 'Play vs Coach'],
-  ['games', '📊', 'My Games'],
-  ['review', '🔍', 'Game Review'],
+  ['games', '📊', 'Games & Review'],
   ['explorer', '🔬', 'Explorer'],
   ['settings', '⚙️', 'Settings'],
 ];
 
-const SHORT = { drills: 'Drills', library: 'Library', play: 'Play', games: 'Games', review: 'Review', explorer: 'Analyze' };
+const SHORT = { drills: 'Drills', library: 'Library', games: 'Games', explorer: 'Analyze' };
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 let cleanup = null;
@@ -56,7 +54,7 @@ function drawNav(route) {
   nav.append(h('a.brand', { href: '#/coach' }, h('span.logo', '♞'), h('span.brand-text', 'Opening', h('b', 'Coach'))));
   for (const [id, icon, label] of NAV) {
     const href = id === 'train' ? '#/train?mode=review' : `#/${id}`;
-    nav.append(h('a.nav-item', { href, class: [route === id || (id === 'library' && route === 'opening') ? 'active' : '', id === 'library' ? 'featured' : ''].join(' ') },
+    nav.append(h('a.nav-item', { href, class: [route === id || (id === 'library' && route === 'opening') || (id === 'games' && route === 'review') || (id === 'coach' && route === 'play') ? 'active' : '', id === 'library' ? 'featured' : ''].join(' ') },
       h('span.nav-ico', icon), h('span.nav-label', label, routeLocked(id) ? h('span.lock', ' 🔒') : null), h('span.nav-short', SHORT[id] || label, routeLocked(id) ? ' 🔒' : ''),
       id === 'train' && due ? h('span.badge', due) : null,
       id === 'drills' && dueDrills ? h('span.badge', dueDrills) : null));
@@ -102,7 +100,7 @@ function render() {
     puzzles: () => renderPuzzles(main, params),
     games: () => renderGames(main, params),
     explorer: () => renderExplorer(main, params),
-    review: () => renderReview(main, params),
+    review: () => (params.g || params.src) ? renderReview(main, params) : (location.replace('#/games?tab=review'), null),
     settings: () => renderSettings(main),
     login: () => renderLogin(main, 'login'),
     signup: () => renderLogin(main, 'signup'),

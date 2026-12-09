@@ -152,16 +152,15 @@ function summary(verdicts, evals) {
 
 // ---------------------------------------------------------------- page
 export function renderReview(root, params) {
-  root.append(h('div.page-head', h('h1', '🔍 Game Review'),
-    h('p.muted', 'Stockfish checks every move of a game: your best moves, inaccuracies, mistakes and blunders, and what you should have played instead.')));
+  root.append(h('div.page-head', h('a.back', { href: '#/games?tab=review' }, '← Games & Review'), h('h1', '🔍 Game Review')));
   if (params.g || params.src === 'paste') return reviewPage(root, params);
   return pickerPage(root);
 }
 
-function pickerPage(root) {
+export function pickerPage(root) {
   const games = state.games || [];
   const card = h('div.card');
-  root.append(card);
+  root.append(h('p.muted', 'Pick a game: Stockfish checks every move, shows your best moves, inaccuracies, mistakes and blunders, and what you should have played instead.'), card);
   if (!state.username) {
     card.append(h('p', 'Connect your chess.com account on the Coach page to pick one of your games here.'), h('a.btn.primary', { href: '#/coach' }, 'Connect chess.com'));
   } else if (!games.length) {
@@ -169,7 +168,7 @@ function pickerPage(root) {
   } else {
     card.append(h('h2', `Your recent games (${state.username})`));
     const tb = h('tbody');
-    for (const g of games.slice(0, 60)) {
+    for (const g of games.slice(0, 300)) {
       tb.append(h('tr.clickable', { onclick: () => { location.hash = '#/review?g=' + encodeURIComponent(g.url); } },
         h('td', h('span.res', { class: g.result === 1 ? 'w' : g.result === 0 ? 'l' : 'd' }, g.result === 1 ? 'W' : g.result === 0 ? 'L' : 'D'), ' ', h('span.side-dot', { class: g.color })),
         h('td.muted', new Date(g.end * 1000).toLocaleDateString()),
@@ -220,7 +219,7 @@ function reviewPage(root, params) {
       ({ board, keyHandler } = buildReview(body, game, myColor, () => cancelled));
     } catch (e) {
       body.innerHTML = '';
-      body.append(h('div.card', h('p.feedback.bad', e.message || String(e)), h('a.btn', { href: '#/review' }, '← Pick another game')));
+      body.append(h('div.card', h('p.feedback.bad', e.message || String(e)), h('a.btn', { href: '#/games?tab=review' }, '← Pick another game')));
     }
   })();
 
@@ -241,7 +240,7 @@ function buildReview(root, game, myColor, isCancelled) {
     h('span', h('span.side-dot.b'), ' ', h('b', H.Black || 'Black'), H.BlackElo ? h('span.muted', ` (${H.BlackElo})`) : ''));
   const progress = h('div.review-progress', h('div.bar', h('div')), h('span.small.muted', 'Analysing…'));
   root.append(h('div.card.toolbar', players, h('div.grow'), game.url ? h('a.btn.sm', { href: game.url, target: '_blank', rel: 'noopener' }, 'chess.com ↗') : null,
-    h('label.small.muted', 'Engine: ', depthSel), h('a.btn.sm', { href: '#/review' }, '← Other games')));
+    h('label.small.muted', 'Engine: ', depthSel), h('a.btn.sm', { href: '#/games?tab=review' }, '← Other games')));
 
   const boardEl = h('div.board-host');
   const bar = createEvalBar();

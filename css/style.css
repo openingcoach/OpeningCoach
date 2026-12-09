@@ -543,3 +543,14 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .op-progress.big { margin: 4px 0 8px; }
 .op-progress.big .op-progress-bar { height: 10px; border-radius: 5px; }
 .op-progress.big .op-progress-label { font-size: 13px; }
+
+/* celebration */
+.celebrate-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9998; }
+.celebrate-msg { position: fixed; left: 50%; top: 18%; transform: translate(-50%, 0) scale(.6); opacity: 0; z-index: 9999; pointer-events: none;
+  background: var(--panel); border: 2px solid var(--accent); border-radius: 14px; padding: 14px 26px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5);
+  animation: celebrate-pop .35s cubic-bezier(.2,1.6,.4,1) forwards; transition: opacity .45s, transform .45s; max-width: 90vw; }
+.celebrate-msg.out { opacity: 0 !important; transform: translate(-50%, -20px) scale(.95) !important; }
+.celebrate-title { font-size: 26px; font-weight: 800; color: var(--accent); }
+.celebrate-sub { color: var(--text); margin-top: 4px; font-size: 15px; }
+@keyframes celebrate-pop { to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.next-line .btn { white-space: normal; text-align: left; height: auto; }

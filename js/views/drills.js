@@ -29,7 +29,7 @@ export function renderDrills(root) {
     if (!cards.length) {
       root.append(h('div.card',
         h('h2', 'No drills yet'),
-        h('p', 'Open ', h('a', { href: '#/review' }, 'Game Review'), ', go to one of your mistakes and press "Practise this position". ',
+        h('p', 'Open ', h('a', { href: '#/games?tab=review' }, 'Game Review'), ', go to one of your mistakes and press "Practise this position". ',
           'You can also add them from ', h('a', { href: '#/games?tab=mistakes' }, 'My Games → Engine mistakes'), '.')));
       return;
     }

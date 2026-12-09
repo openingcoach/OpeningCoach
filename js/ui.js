@@ -58,6 +58,12 @@ export const sound = {
   good() { tone(660, 0.1, 'sine', 0.12); tone(880, 0.14, 'sine', 0.12, 0.09); },
   bad() { tone(220, 0.18, 'sawtooth', 0.08); },
   done() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.16, 'sine', 0.1, i * 0.09)); },
+  // little fanfare + firework pops
+  celebrate() {
+    [523, 659, 784].forEach((f, i) => tone(f, 0.14, 'triangle', 0.12, i * 0.1));
+    tone(1046, 0.45, 'triangle', 0.14, 0.3); tone(1318, 0.45, 'sine', 0.06, 0.3);
+    [0.05, 0.3, 0.55, 0.8, 1.0].forEach(d => { tone(90 + Math.random() * 60, 0.12, 'square', 0.05, d); tone(2400 + Math.random() * 800, 0.05, 'sine', 0.03, d + 0.02); });
+  },
 };
 export function moveSound(san) { if (san && san.includes('x')) sound.capture(); else sound.move(); }
 
@@ -128,4 +134,44 @@ export function timeAgo(ts) {
   if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm ago';
   if (s < 86400) return Math.round(s / 3600) + 'h ago';
   return Math.round(s / 86400) + 'd ago';
+}
+
+// ---------- celebration: short fireworks + fanfare (about 1.8 s) ----------
+export function celebrate(title, sub = '') {
+  sound.celebrate();
+  const msg = h('div.celebrate-msg', h('div.celebrate-title', title), sub ? h('div.celebrate-sub', sub) : null);
+  document.body.append(msg);
+  setTimeout(() => msg.classList.add('out'), 2300);
+  setTimeout(() => msg.remove(), 2800);
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const cv = h('canvas.celebrate-canvas');
+  document.body.append(cv);
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.width = innerWidth * dpr, H = cv.height = innerHeight * dpr;
+  const ctx = cv.getContext('2d');
+  const COLORS = ['#81b64c', '#f5c518', '#ff6b6b', '#4dabf7', '#ffffff', '#c77dff'];
+  const parts = [];
+  const burst = (x, y) => {
+    const col = COLORS[Math.floor(Math.random() * COLORS.length)];
+    for (let i = 0; i < 46; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (2 + Math.random() * 5) * dpr;
+      parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col: Math.random() < 0.25 ? '#fff' : col, r: (1.5 + Math.random() * 2) * dpr });
+    }
+  };
+  const shots = [[0.25, 0.35, 0], [0.75, 0.3, 250], [0.5, 0.22, 500], [0.35, 0.5, 750], [0.68, 0.48, 950]];
+  shots.forEach(([fx, fy, t]) => setTimeout(() => burst(fx * W, fy * H), t));
+  const t0 = performance.now();
+  const frame = now => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.vx *= 0.97; p.vy = p.vy * 0.97 + 0.09 * dpr;
+      p.x += p.vx; p.y += p.vy; p.life -= 0.016;
+      if (p.life <= 0) continue;
+      ctx.globalAlpha = Math.min(1, p.life * 1.5);
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    if (now - t0 < 2000) requestAnimationFrame(frame); else cv.remove();
+  };
+  requestAnimationFrame(frame);
 }

@@ -1,13 +1,13 @@
 // Training: Learn a line (guided) and Practice (spaced repetition drills).
 import { Chess } from '../../vendor/chess.js';
 import { Board } from '../board.js';
-import { h, sound, moveSound, toast, plyLabel } from '../ui.js';
+import { h, sound, moveSound, toast, plyLabel, celebrate } from '../ui.js';
 import { settings } from '../settings.js';
 import { openingLocked, signupWall } from '../access.js';
 import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText } from '../evals.js';
 import {
   getLine, getOpening, dueLines, newLines, dueMistakeCards, recordReview, markLearned,
-  repertoireIndex, fenKey, cardState, getMistakeCards,
+  repertoireIndex, fenKey, cardState, getMistakeCards, openingProgress,
 } from '../repertoire.js';
 
 function buildQueue(params) {
@@ -57,7 +57,7 @@ export function renderTrain(root, params) {
     panel.append(
       h('h2', 'No drills to practise'),
       h('p.muted', 'Save positions from your games with the "+ Drill" buttons in Game Review or My Games.'),
-      h('div.btn-row', h('a.btn.primary', { href: '#/drills' }, 'My Drills'), h('a.btn', { href: '#/review' }, 'Game Review')));
+      h('div.btn-row', h('a.btn.primary', { href: '#/drills' }, 'My Drills'), h('a.btn', { href: '#/games?tab=review' }, 'Game Review')));
     board.setPosition(new Chess().fen(), { animate: false });
     board.interactive = false;
     return () => board.destroy();
@@ -304,12 +304,23 @@ export function renderTrain(root, params) {
     if (finished) return;
     if (line) { panel.querySelector('.outcome-box')?.remove(); feedbackEl.after(outcomeBox()); }
     if (learning) {
+      const isNew = !cardState(line.id);
       markLearned(line.id);
       finished = true;
-      sound.done();
       feedbackEl.className = 'feedback good';
       feedbackEl.textContent = 'Line learned! Now test yourself without hints.';
       btnNext.disabled = false;
+      const op = getOpening(line.opening.id);
+      if (isNew && op) {
+        const pr = openingProgress(op);
+        celebrate(pr.learned === pr.total ? `🏆 ${op.name} complete!` : '🎉 New line learned!',
+          pr.learned === pr.total ? `You have learned all ${pr.total} lines. Amazing work!`
+            : `${pr.learned} / ${pr.total} lines of the ${op.name}. ${pr.total - pr.learned === 1 ? 'Just one more to go!' : 'Keep going!'}`);
+        // offer the next unlearned line of this opening, unless it is already coming up in this session
+        const upcoming = new Set(queue.slice(qi + 1).map(q => q.id));
+        const nextId = op.lineIds.find(id => !cardState(id) && !upcoming.has(id));
+        if (nextId && !upcoming.size) feedbackEl.after(h('div.btn-row.next-line', h('a.btn', { href: `#/train?mode=learn&line=${encodeURIComponent(nextId)}&t=${Date.now()}` }, `📘 Learn the next line: ${getLine(nextId).name}`)));
+      } else sound.done();
       const btnTest = h('button.btn.primary', { onclick: () => { queue.splice(qi + 1, 0, { type: 'line', id: line.id, forceTest: true }); btnTest.remove(); next(); } }, 'Test me now');
       feedbackEl.append(' ', btnTest);
       results.push({ name: line.name, learned: true });
@@ -334,7 +345,7 @@ export function renderTrain(root, params) {
   }
 
   function next() {
-    panel.querySelector('.outcome-box')?.remove();
+    panel.querySelector('.outcome-box')?.remove(); panel.querySelector('.next-line')?.remove();
     qi++;
     if (qi >= queue.length) return summary();
     startCard();

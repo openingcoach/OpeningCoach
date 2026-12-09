@@ -97,6 +97,10 @@ export function renderCoach(root) {
 
   // ---- performance summary ----
   const t = d.stats.totals;
+  right.append(h('div.card.play-card',
+    h('h2', '🤝 Play vs Coach'),
+    h('p.muted', 'Play a practice game from any opening in the library. The Coach shows you the best moves and book moves as you play, and rates each of your moves.'),
+    h('a.btn.primary', { href: '#/play' }, '▶ Play a game')));
   right.append(h('div.card',
     h('h2', 'Results by color'),
     h('div.color-res', h('span.side-dot.w'), h('b', 'White'), h('span.grow'), h('span', `${t.w.n} games · ${pct(t.w)}%`)), scoreBar(t.w),
@@ -213,7 +217,7 @@ function renderWelcome(root) {
     state.loading ? h('p.muted', h('span.spinner'), ' ', state.progress) : null,
     recent.length ? h('div.recent', h('span.muted', 'Recent: '), recent.map(r => h('button.btn.sm', { onclick: () => connect(r) }, r))) : null,
     h('p.muted.small', 'No password needed — only public game data from the chess.com API is used. Everything stays in this browser.'),
-    h('div.btn-row.center', h('a.btn', { href: '#/library' }, 'Browse openings without an account'))));
+    h('div.btn-row.center', h('a.btn', { href: '#/library' }, '📚 Browse openings'), h('a.btn', { href: '#/play' }, '🤝 Play vs Coach'))));
 }
 
 // Home page for visitors who are not signed in.

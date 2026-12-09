@@ -6,14 +6,16 @@ import { state, derived } from '../state.js';
 import { pct, buildTree } from '../analysis.js';
 import { addMistakeCard, matchLine, libraryIndex, fenKey } from '../repertoire.js';
 import { mistakeRow } from './coach.js';
+import { pickerPage } from './review.js';
 
-const TABS = [['list', 'Game list & review'], ['openings', 'Openings'], ['check', 'Repertoire check'], ['mistakes', 'Engine mistakes'], ['tree', 'My opening tree']];
+const TABS = [['review', '🔍 Game Review'], ['openings', 'Openings'], ['check', 'Repertoire check'], ['mistakes', 'Engine mistakes'], ['tree', 'My opening tree']];
 
 export function renderGames(root, params) {
-  const tab = params.tab || 'openings';
-  root.append(h('div.page-head', h('h1', 'My Games'), h('p.muted', state.username ? `${state.games.length} games of ${state.username}` : '')));
-  if (!state.username) { root.append(h('div.card', h('p', 'Connect a chess.com account first.'), h('a.btn.primary', { href: '#/coach' }, 'Connect'))); return; }
+  const tab = params.tab === 'list' ? 'review' : params.tab || 'review';
+  root.append(h('div.page-head', h('h1', 'Games & Review'), h('p.muted', state.username ? `${state.games.length} games of ${state.username}` : '')));
   root.append(h('div.tabs.big', TABS.map(([id, label]) => h('a.tab', { href: `#/games?tab=${id}`, class: id === tab ? 'active' : '' }, label))));
+  if (tab === 'review') { const b = h('div'); root.append(b); return pickerPage(b); }
+  if (!state.username) { root.append(h('div.card', h('p', 'Connect a chess.com account first.'), h('a.btn.primary', { href: '#/coach' }, 'Connect'))); return; }
   const d = derived();
   if (!d) { root.append(h('div.card', state.loading ? h('p', h('span.spinner'), ' Loading…') : h('p.muted', 'No games loaded.'))); return; }
   const body = h('div');
@@ -22,7 +24,6 @@ export function renderGames(root, params) {
   if (tab === 'check') return checkTab(body, d);
   if (tab === 'mistakes') return mistakesTab(body);
   if (tab === 'tree') return treeTab(body, params);
-  if (tab === 'list') return listTab(body);
 }
 
 function openingsTab(root, d, params) {
@@ -170,20 +171,3 @@ function treeTab(root, params) {
   return () => board.destroy();
 }
 
-function listTab(root) {
-  const table = h('table.data');
-  table.append(h('thead', h('tr', h('th', ''), h('th', 'Date'), h('th', 'Type'), h('th', 'Opponent'), h('th', 'Opening'), h('th', 'Moves'), h('th', ''))));
-  const tb = h('tbody');
-  for (const g of state.games.slice(0, 300)) {
-    tb.append(h('tr',
-      h('td', h('span.res', { class: g.result === 1 ? 'w' : g.result === 0 ? 'l' : 'd' }, g.result === 1 ? 'W' : g.result === 0 ? 'L' : 'D'), ' ', h('span.side-dot', { class: g.color })),
-      h('td.muted', new Date(g.end * 1000).toLocaleDateString()),
-      h('td', g.timeClass),
-      h('td', g.opp, h('span.muted', ` (${g.oppRating})`)),
-      h('td', g.family, g.variation ? h('span.muted.small', ' ' + g.variation) : ''),
-      h('td.small.muted', g.sans.slice(0, 8).map((s, i) => i % 2 === 0 ? `${i / 2 + 1}.${s}` : s).join(' ')),
-      h('td', h('a.btn.sm', { href: '#/review?g=' + encodeURIComponent(g.url) }, '🔍 Review'), ' ', h('a', { href: g.url, target: '_blank', rel: 'noopener', title: 'Open on chess.com' }, '↗'))));
-  }
-  table.append(tb);
-  root.append(h('div.card', table));
-}
