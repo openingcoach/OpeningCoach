@@ -59,7 +59,7 @@ export function renderCoach(root) {
       h('div.stat', h('b', streak() + '🔥'), h('span', 'day streak'))),
     h('div.btn-row',
       h('a.btn.primary.big', { href: '#/train?mode=review' }, due + fix ? `▶ Start training (${due + fix + Math.min(3, fresh)})` : fresh ? '▶ Learn new lines' : '▶ Train'),
-      fix ? h('a.btn', { href: '#/train?mode=mistakes' }, 'Fix my mistakes') : null,
+      h('a.btn', { href: '#/drills' }, fix ? `🧠 My Drills (${fix} due)` : '🧠 My Drills'),
       h('a.btn', { href: '#/puzzles' }, `🧩 Puzzles (${getPuzzleStats().rating})`),
       h('a.btn', { href: '#/play' }, '🤝 Play vs Coach'))));
 
@@ -81,7 +81,7 @@ export function renderCoach(root) {
         let bestUci = m.bestUci;
         if (!bestUci) { try { const mv = new Chess(m.fen).move(best); bestUci = mv.from + mv.to + (mv.promotion || ''); } catch {} }
         addMistakeCard({ fen: m.fen, best, bestUci, played: m.played, color: m.color, family: m.family || '', type: m.type || 'deviation', count: m.count, pv: m.pv || [] });
-        toast('Added to your drills ✓', 'good');
+        toast('Added to My Drills ✓', 'good');
       } }, '+ Drill this'));
     }
     if (ins.family) actions.push(h('a.btn.sm', { href: `#/games?tab=openings&family=${encodeURIComponent(ins.family)}` }, 'See games'));
@@ -192,7 +192,7 @@ export function mistakeRow(m) {
       h('div', h('span.tag', { class: m.type }, m.type), ' ', h('b', plyLabel(m.ply, m.played)), ' → better ', h('b.good', m.best)),
       h('div.muted.small', `${m.family || ''} · ${m.count}× in your games`),
       h('div.btn-row',
-        h('button.btn.sm', { onclick: () => { addMistakeCard({ fen: m.fen, best: m.best, bestUci: m.bestUci, played: m.played, color: m.color, family: m.family, type: m.type, count: m.count, pv: m.pv }); toast('Added to drills ✓', 'good'); } }, '+ Drill'),
+        h('button.btn.sm', { onclick: () => { addMistakeCard({ fen: m.fen, best: m.best, bestUci: m.bestUci, played: m.played, color: m.color, family: m.family, type: m.type, count: m.count, pv: m.pv }); toast('Added to My Drills ✓', 'good'); } }, '+ Drill'),
         h('a.btn.sm', { href: `#/explorer?fen=${encodeURIComponent(m.fen)}` }, 'Analyze'),
         m.games?.[0] ? h('a.btn.sm', { href: m.games[0].url, target: '_blank', rel: 'noopener' }, 'Game ↗') : null)));
 }

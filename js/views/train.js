@@ -17,7 +17,8 @@ function buildQueue(params) {
     const op = getOpening(params.opening);
     op?.lineIds.forEach(id => q.push({ type: 'line', id }));
   } else if (params.mode === 'mistakes') {
-    getMistakeCards().forEach(c => q.push({ type: 'pos', card: c }));
+    const cards = params.card ? getMistakeCards().filter(c => c.id === params.card) : params.due ? dueMistakeCards() : getMistakeCards();
+    cards.forEach(c => q.push({ type: 'pos', card: c }));
   } else {
     // daily review: due lines + due mistake positions + a few new lines
     dueLines().forEach(l => q.push({ type: 'line', id: l.id }));
@@ -52,6 +53,15 @@ export function renderTrain(root, params) {
   // update the evaluation bar + text for the current position
   function showEval() { bar.show(chess.fen(), v => setEvalChip(chip, v, userColor)); }
 
+  if (!queue.length && mode === 'mistakes') {
+    panel.append(
+      h('h2', 'No drills to practise'),
+      h('p.muted', 'Save positions from your games with the "+ Drill" buttons in Game Review or My Games.'),
+      h('div.btn-row', h('a.btn.primary', { href: '#/drills' }, 'My Drills'), h('a.btn', { href: '#/review' }, 'Game Review')));
+    board.setPosition(new Chess().fen(), { animate: false });
+    board.interactive = false;
+    return () => board.destroy();
+  }
   if (!queue.length) {
     panel.append(
       h('h2', 'Nothing to review right now 🎉'),
@@ -341,7 +351,7 @@ export function renderTrain(root, params) {
         h('div.stat', h('b', perfect), h('span', 'perfect')),
         h('div.stat', h('b', learned), h('span', 'learned'))),
       h('ul.result-list', results.map(r => h('li', { class: r.learned ? 'learn' : r.mistakes ? 'bad' : 'good' }, r.learned ? '📘 ' : r.mistakes ? '✗ ' : '✓ ', r.name, r.mistakes ? ` (${r.mistakes} mistakes)` : ''))),
-      h('div.btn-row', h('a.btn.primary', { href: '#/coach' }, 'Back to Coach'), h('a.btn', { href: '#/library' }, 'Library')),
+      h('div.btn-row', mode === 'mistakes' ? h('a.btn.primary', { href: '#/drills' }, 'Back to My Drills') : h('a.btn.primary', { href: '#/coach' }, 'Back to Coach'), h('a.btn', { href: '#/library' }, 'Library')),
     );
     board.interactive = false;
   }

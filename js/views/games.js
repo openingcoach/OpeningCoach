@@ -79,7 +79,7 @@ function checkTab(root, d) {
       h('div.grow',
         h('div', 'You played ', h('b.bad', plyLabel(x.ply, x.played)), ' — repertoire: ', h('b.good', x.expected.join(' / '))),
         h('div.muted.small', `${x.count}× · score ${Math.round(100 * x.score / x.count)}%`),
-        h('div.btn-row', h('button.btn.sm', { onclick: () => { addMistakeCard({ fen: x.fen, best: x.expected[0], bestUci: em ? em.from + em.to + (em.promotion || '') : '', played: x.played, color: x.color, family: 'Repertoire deviation', type: 'deviation', count: x.count }); toast('Added to drills ✓', 'good'); } }, '+ Drill'),
+        h('div.btn-row', h('button.btn.sm', { onclick: () => { addMistakeCard({ fen: x.fen, best: x.expected[0], bestUci: em ? em.from + em.to + (em.promotion || '') : '', played: x.played, color: x.color, family: 'Repertoire deviation', type: 'deviation', count: x.count }); toast('Added to My Drills ✓', 'good'); } }, '+ Drill'),
           h('a.btn.sm', { href: x.games[0].url, target: '_blank', rel: 'noopener' }, 'Game ↗')))));
   }
   const gaps = h('div.card', h('h2', '🕳️ Unprepared opponent moves'));
@@ -105,7 +105,7 @@ function mistakesTab(root) {
   const filt = h('select', { onchange: () => draw() }, ['all', 'blunder', 'mistake', 'inaccuracy'].map(t => h('option', { value: t }, t === 'all' ? 'All types' : t + 's')));
   const list = h('div.mistake-grid');
   root.append(h('div.card.toolbar', h('span', `${scan.mistakes.length} opening errors in ${scan.scanned} games`), h('div.grow'), filt,
-    h('button.btn', { onclick: () => { let n = 0; scan.mistakes.filter(m => m.type !== 'inaccuracy').forEach(m => { if (addMistakeCard({ fen: m.fen, best: m.best, bestUci: m.bestUci, played: m.played, color: m.color, family: m.family, type: m.type, count: m.count, pv: m.pv })) n++; }); toast(`${n} positions added to drills`, 'good'); } }, '+ Drill all mistakes & blunders')), list);
+    h('button.btn', { onclick: () => { let n = 0; scan.mistakes.filter(m => m.type !== 'inaccuracy').forEach(m => { if (addMistakeCard({ fen: m.fen, best: m.best, bestUci: m.bestUci, played: m.played, color: m.color, family: m.family, type: m.type, count: m.count, pv: m.pv })) n++; }); toast(`${n} positions added to My Drills`, 'good'); } }, '+ Drill all mistakes & blunders')), list);
   function draw() {
     list.innerHTML = '';
     scan.mistakes.filter(m => filt.value === 'all' || m.type === filt.value).forEach(m => list.append(mistakeRow(m)));

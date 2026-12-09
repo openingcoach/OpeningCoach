@@ -18,6 +18,7 @@ import { track } from './track.js';
 import { isGuest, routeLocked, signupWall } from './access.js';
 import { renderLogin } from './views/login.js';
 import { renderReview } from './views/review.js';
+import { renderDrills } from './views/drills.js';
 
 applyTheme();
 
@@ -25,6 +26,7 @@ const NAV = [
   ['library', '📚', 'Opening Library'],
   ['coach', '🏠', 'Coach'],
   ['train', '🎯', 'Train'],
+  ['drills', '🧠', 'My Drills'],
   ['puzzles', '🧩', 'Puzzles'],
   ['play', '🤝', 'Play vs Coach'],
   ['games', '📊', 'My Games'],
@@ -33,7 +35,7 @@ const NAV = [
   ['settings', '⚙️', 'Settings'],
 ];
 
-const SHORT = { library: 'Library', play: 'Play', games: 'Games', review: 'Review', explorer: 'Analyze' };
+const SHORT = { drills: 'Drills', library: 'Library', play: 'Play', games: 'Games', review: 'Review', explorer: 'Analyze' };
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 let cleanup = null;
@@ -50,12 +52,14 @@ function parseHash() {
 function drawNav(route) {
   nav.innerHTML = '';
   const due = dueLines().length + dueMistakeCards().length;
+  const dueDrills = dueMistakeCards().length;
   nav.append(h('a.brand', { href: '#/coach' }, h('span.logo', '♞'), h('span.brand-text', 'Opening', h('b', 'Coach'))));
   for (const [id, icon, label] of NAV) {
     const href = id === 'train' ? '#/train?mode=review' : `#/${id}`;
     nav.append(h('a.nav-item', { href, class: [route === id || (id === 'library' && route === 'opening') ? 'active' : '', id === 'library' ? 'featured' : ''].join(' ') },
       h('span.nav-ico', icon), h('span.nav-label', label, routeLocked(id) ? h('span.lock', ' 🔒') : null), h('span.nav-short', SHORT[id] || label, routeLocked(id) ? ' 🔒' : ''),
-      id === 'train' && due ? h('span.badge', due) : null));
+      id === 'train' && due ? h('span.badge', due) : null,
+      id === 'drills' && dueDrills ? h('span.badge', dueDrills) : null));
   }
   if (isAdmin()) nav.append(h('a.nav-item', { href: '#/admin', class: route === 'admin' ? 'active' : '' }, h('span.nav-ico', '🛠️'), h('span.nav-label', 'Admin'), h('span.nav-short', 'Admin')));
   nav.append(h('div.grow'));
@@ -93,6 +97,7 @@ function render() {
     library: () => renderLibrary(main),
     opening: () => renderOpening(main, arg),
     train: () => renderTrain(main, params),
+    drills: () => renderDrills(main),
     play: () => renderPlay(main, params),
     puzzles: () => renderPuzzles(main, params),
     games: () => renderGames(main, params),

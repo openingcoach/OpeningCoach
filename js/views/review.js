@@ -65,14 +65,14 @@ async function evalPos(fen, depth) {
   const c = new Chess(fen);
   if (c.isCheckmate()) return { cp: c.turn() === 'w' ? -10000 : 10000, best: null, pv: [] };
   if (c.isDraw() || c.isStalemate()) return { cp: 0, best: null, pv: [] };
-  const r = await engine.analyse(fen, depth);
+  const r = await engine.analyse(fen, depth, { cache: false, fresh: true });
   let cp = scoreCp(r);
   if (r.mate == null) cp -= 30; // this Stockfish build slightly over-rates the side to move
   return { cp: c.turn() === 'w' ? cp : -cp, best: r.best, pv: r.pv || [] };
 }
 
 async function analyseGame(game, depth, onProgress, isCancelled) {
-  const key = `review:${game.id}:${depth}`;
+  const key = `review2:${game.id}:${depth}`; // review2: deterministic engine runs
   const cached = await idbGet('evals', key).catch(() => null);
   if (cached) { onProgress(cached.evals.length, cached.evals.length, cached.evals); return cached.evals; }
   const evals = [];
@@ -106,22 +106,47 @@ function judge(game, evals) {
     let cls = inBook ? 'book' : before.best === uci ? 'best' : classify(loss);
     if (cls !== 'book' && cls !== 'best' && loss < 0.005) cls = 'excellent';
     return {
-      cls, loss, acc: moveAccuracy(loss * 100), white,
+      cls, loss, acc: Math.min(CLASS_CAP[cls] ?? 100, moveAccuracy(loss * 100)), white,
       bestSan: before.best && before.best !== uci ? uciToSan(game.fens[i], before.best) : null,
       bestUci: before.best, pv: before.pv,
     };
   });
 }
 
-function summary(verdicts) {
-  const out = { w: { acc: [], n: {} }, b: { acc: [], n: {} } };
-  for (const v of verdicts) {
-    if (!v) continue;
-    const s = out[v.white ? 'w' : 'b'];
-    s.n[v.cls] = (s.n[v.cls] || 0) + 1;
-    if (v.cls !== 'book') s.acc.push(v.acc);
+// Game accuracy, strict version of the Lichess method:
+//  - each move gets an accuracy from the drop in winning chances, capped by its class
+//    (an inaccuracy can never score above 60, a mistake above 35, a blunder above 10);
+//  - the game score is the average of a volatility-weighted mean (critical moments count more)
+//    and the harmonic mean (one very bad move pulls the score down a lot).
+const CLASS_CAP = { inaccuracy: 60, mistake: 35, blunder: 10 };
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const stdev = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+
+export function gameAccuracy(verdicts, evals) {
+  const win = evals.map(e => e ? pointsWhite(e.cp) * 100 : 50);
+  const w = Math.max(2, Math.min(8, Math.round(verdicts.length / 10)));
+  const out = {};
+  for (const side of ['w', 'b']) {
+    const accs = [], weights = [];
+    verdicts.forEach((v, i) => {
+      if (!v || v.cls === 'book' || v.white !== (side === 'w')) return;
+      const window = win.slice(Math.max(0, i + 2 - w), Math.max(i + 2, w));
+      accs.push(Math.max(1, v.acc));
+      weights.push(Math.max(0.5, Math.min(12, stdev(window))));
+    });
+    if (!accs.length) { out[side] = null; continue; }
+    const weighted = accs.reduce((s, a, k) => s + a * weights[k], 0) / weights.reduce((s, x) => s + x, 0);
+    const harmonic = accs.length / accs.reduce((s, a) => s + 1 / a, 0);
+    out[side] = (weighted + harmonic) / 2;
   }
-  for (const s of Object.values(out)) s.accuracy = s.acc.length ? s.acc.reduce((a, b) => a + b, 0) / s.acc.length : null;
+  return out;
+}
+
+function summary(verdicts, evals) {
+  const out = { w: { n: {} }, b: { n: {} } };
+  for (const v of verdicts) if (v) { const s = out[v.white ? 'w' : 'b']; s.n[v.cls] = (s.n[v.cls] || 0) + 1; }
+  const acc = gameAccuracy(verdicts, evals);
+  out.w.accuracy = acc.w; out.b.accuracy = acc.b;
   return out;
 }
 
@@ -315,7 +340,7 @@ function buildReview(root, game, myColor, isCancelled) {
       if (BAD.has(v.cls) && v.cls !== 'inaccuracy' && who === 'You') {
         explain.append(h('button.btn.sm', { onclick: e => {
           const ok = addMistakeCard({ fen: game.fens[i], best: v.bestSan, bestUci: v.bestUci, played: mv.san, color: myColor, family: game.game?.family || 'My games', type: v.cls, count: 1, pv: v.pv || [] });
-          toast(ok ? 'Added to your drills: you will practise finding the best move here' : 'Already in your drills', 'good');
+          toast(ok ? 'Added to My Drills (in the menu): you will practise finding the best move here' : 'Already in My Drills', 'good');
           e.target.disabled = true;
         } }, '🎯 Practise this position'));
       }
@@ -345,7 +370,7 @@ function buildReview(root, game, myColor, isCancelled) {
   }
 
   function drawSummary() {
-    const s = summary(verdicts);
+    const s = summary(verdicts, evals);
     const col = (side, name) => h('div.rs-col',
       h('div.rs-name', h('span.side-dot', { class: side }), ' ', name, side === myColor ? h('span.chip', 'you') : ''),
       h('div.rs-acc', s[side].accuracy == null ? '–' : s[side].accuracy.toFixed(1)), h('div.small.muted', 'accuracy'));

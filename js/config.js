@@ -17,7 +17,7 @@ export const CONFIG = {
   guest: {
     openings: ['italian-white', 'caro-kann'],   // opening ids from js/data/openings/*.js
     puzzlesPerDay: 10,
-    lockedRoutes: ['play', 'games', 'review', 'explorer'], // pages guests can't open (also analysing chess.com games)
+    lockedRoutes: ['play', 'games', 'review', 'explorer', 'drills'], // pages guests can't open (also analysing chess.com games)
   },
 
   siteName: 'Opening Coach',

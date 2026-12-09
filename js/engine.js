@@ -26,7 +26,7 @@ class Engine {
   send(cmd) { this.worker.postMessage(cmd); }
 
   // Evaluate a FEN. Returns { cp, mate, best, pv } from the side-to-move's perspective.
-  analyse(fen, depth = 12, { multipv = 1, cache = true, onInfo = null, interruptible = false, isStale = null, searchmoves = null } = {}) {
+  analyse(fen, depth = 12, { multipv = 1, cache = true, onInfo = null, interruptible = false, isStale = null, searchmoves = null, fresh = false } = {}) {
     const run = async () => {
       if (isStale && isStale()) return null;
       const ck = `${fenKey(fen)}|${depth}|${multipv}|${searchmoves || ''}`;
@@ -36,6 +36,8 @@ class Engine {
       }
       await this.start();
       this.currentInterruptible = interruptible;
+      // fresh: forget earlier searches so the same position always gets the same result
+      if (fresh) await this.sync('ucinewgame');
       const result = await new Promise(resolve => {
         const lines = {};
         const fn = l => {
@@ -65,6 +67,15 @@ class Engine {
     const p = this.queue.then(run, run);
     this.queue = p.catch(() => {});
     return p;
+  }
+
+  // Send a command and wait until the engine has processed it.
+  sync(cmd) {
+    return new Promise(res => {
+      const fn = l => { if (l === 'readyok') { this.listeners.delete(fn); res(); } };
+      this.listeners.add(fn);
+      this.send(cmd); this.send('isready');
+    });
   }
 
   // Only interrupts searches started with { interruptible: true } (explorer), never a scan.
