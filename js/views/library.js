@@ -5,7 +5,7 @@ import { h, miniBoard, moveSound, plyLabel } from '../ui.js';
 import { CATEGORIES } from '../data/openings.js';
 import { isGuest, openingLocked, signupWall, GUEST_OPENINGS } from '../access.js';
 import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText, fmtEval, winPct } from '../evals.js';
-import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, lineMastery, cardState } from '../repertoire.js';
+import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, cardState, openingProgress } from '../repertoire.js';
 
 // ECO = Encyclopaedia of Chess Openings code (e.g. D02), shown on each opening.
 const ECO_TIP = "ECO code: the opening's number in the Encyclopaedia of Chess Openings, the standard catalogue used by chess books, databases and sites like chess.com. A = flank openings (1.c4, 1.Nf3…) · B = 1.e4 without 1…e5 (Sicilian, Caro-Kann…) · C = 1.e4 e5 and the French · D = 1.d4 d5 (Queen's Gambit, London…) · E = Indian defences (Nimzo, King's Indian…).";
@@ -20,9 +20,16 @@ function openingFen(op) {
   return l.moves[n - 1].after;
 }
 
-function mastery(op) {
-  const vals = op.lineIds.map(lineMastery);
-  return vals.reduce((a, b) => a + b, 0) / vals.length;
+// Progress bar: mastered lines (solid) + learned lines (light), with a label.
+export function progressBar(op, { big = false } = {}) {
+  const p = openingProgress(op);
+  const pct = n => (n / p.total * 100) + '%';
+  const label = !p.learned ? `0 / ${p.total} lines learned`
+    : p.learned === p.total && p.mastered === p.total ? `All ${p.total} lines mastered ✓`
+    : `${p.learned} / ${p.total} learned` + (p.mastered ? ` · ${p.mastered} mastered` : '');
+  return h('div.op-progress', { class: big ? 'big' : '', title: 'Learned: you went through the line in Learn mode. Mastered: you played it from memory without mistakes at your last practice.' },
+    h('div.op-progress-bar', h('div.m', { style: { width: pct(p.mastered) } }), h('div.l', { style: { width: pct(p.learned - p.mastered) } })),
+    h('div.op-progress-label', { class: p.mastered === p.total ? 'done' : '' }, label));
 }
 
 export function renderLibrary(root) {
@@ -32,13 +39,16 @@ export function renderLibrary(root) {
   const sideSel = h('select', { onchange: e => { filter.side = e.target.value; draw(); } },
     h('option', { value: 'all' }, 'Both colors'), h('option', { value: 'w' }, 'As White'), h('option', { value: 'b' }, 'As Black'));
   sideSel.value = filter.side;
+  const levelSel = h('select', { onchange: e => { filter.level = e.target.value; draw(); } },
+    h('option', { value: 'all' }, 'All levels'), ['Beginner', 'Intermediate', 'Advanced'].map(l => h('option', { value: l }, l)));
+  levelSel.value = filter.level || 'all';
   const repChk = h('label.chk', h('input', { type: 'checkbox', checked: filter.repOnly, onchange: e => { filter.repOnly = e.target.checked; draw(); } }), ' My repertoire only');
 
   root.append(
     h('div.page-head', h('h1', 'Opening Library'), h('p.muted', 'Pick openings for your repertoire (★), learn their lines and practice them with spaced repetition.')),
     isGuest() ? h('div.card.guest-banner', h('span.grow', '🔓 As a guest you can learn: ', GUEST_OPENINGS.map(getOpening).filter(Boolean).map((o, i) => [i ? ', ' : '', h('b', o.name), o.side === 'w' ? ' (White)' : ' (Black)']), '. Sign up free to unlock all openings.'),
       h('a.btn.primary', { href: '#/signup' }, 'Sign up free'), h('a.btn', { href: '#/login' }, 'Log in')) : '',
-    h('div.toolbar', tabs, h('div.grow'), search, sideSel, repChk),
+    h('div.toolbar', tabs, h('div.grow'), search, levelSel, sideSel, repChk),
     grid,
   );
 
@@ -48,6 +58,7 @@ export function renderLibrary(root) {
     const ops = getOpenings().filter(o =>
       (filter.cat === 'all' || o.category === filter.cat) &&
       (filter.side === 'all' || o.side === filter.side) &&
+      (!filter.level || filter.level === 'all' || o.level === filter.level) &&
       (!filter.repOnly || inRepertoire(o.id)) &&
       (!q || (o.name + ' ' + o.summary + ' ' + o.eco).toLowerCase().includes(q)));
     if (!ops.length) grid.append(h('p.muted', 'No openings match.'));
@@ -67,7 +78,6 @@ export function renderLibrary(root) {
       }
       const locked = openingLocked(op.id);
       const inRep = inRepertoire(op.id);
-      const m = mastery(op);
       const star = locked ? h('span.lock', { title: 'Sign up free to unlock' }, '🔒') : isGuest() ? h('span.chip', 'Free') : h('button.star', { class: inRep ? 'on' : '', title: inRep ? 'Remove from repertoire' : 'Add to repertoire',
         onclick: e => { e.preventDefault(); e.stopPropagation(); toggleRepertoire(op.id); draw(); } }, inRep ? '★' : '☆');
       grid.append(h('a.op-card', { href: `#/opening/${op.id}`, class: locked ? 'locked' : '' },
@@ -76,7 +86,7 @@ export function renderLibrary(root) {
           h('div.op-top', h('span.side-dot', { class: op.side }), h('b', op.name), star),
           h('div.op-meta', h('span.chip', op.level), h('span.chip', { title: ECO_TIP }, op.eco), h('span.chip', `${op.lines.length} line${op.lines.length > 1 ? 's' : ''}`)),
           h('div.op-sum', op.summary),
-          op.category !== 'traps' ? h('div.mastery', h('div', { style: { width: Math.round(m * 100) + '%' } })) : null)));
+          locked ? null : progressBar(op))));
     }
   }
   draw();
@@ -107,6 +117,7 @@ export function renderOpening(root, id) {
   const commentBox = h('div.comment');
   const goalBox = h('div.line-goal');
   const linesBox = h('div.lines');
+  const progressHost = h('div');
   const starBtn = h('button.btn', { onclick: () => { toggleRepertoire(op.id); upd(); } });
   function upd() { const on = inRepertoire(op.id); starBtn.textContent = on ? '★ In my repertoire' : '☆ Add to repertoire'; starBtn.classList.toggle('primary', !on); }
   upd();
@@ -116,6 +127,7 @@ export function renderOpening(root, id) {
     h('h1.op-title', h('span.side-dot', { class: op.side }), op.name),
     h('div.op-meta', h('span.chip', op.side === 'w' ? 'You play White' : 'You play Black'), h('span.chip', op.level), h('span.chip.eco-chip', { title: ECO_TIP, onclick: () => toastEco() }, 'ECO ' + op.eco + ' ⓘ')),
     h('p', op.summary),
+    progressHost,
     h('div.ideas', h('b', 'Key ideas'), h('ul', op.ideas.map(i => h('li', i)))),
     h('div.btn-row', isGuest() ? null : starBtn, h('a.btn.primary', { href: `#/train?mode=learn&opening=${op.id}` }, '📘 Learn all lines'), h('a.btn', { href: `#/train?mode=drill&opening=${op.id}` }, '🎯 Practice all'), op.category !== 'traps' && !isGuest() ? h('a.btn', { href: `#/play?opening=${op.id}` }, '🤝 Play it vs Coach') : null),
     h('h3', 'Lines'), linesBox,
@@ -128,6 +140,7 @@ export function renderOpening(root, id) {
 
   function drawLines() {
     linesBox.innerHTML = '';
+    progressHost.replaceChildren(progressBar(op, { big: true }));
     op.lineIds.forEach(lid => {
       const l = getLine(lid);
       const st = cardState(lid);

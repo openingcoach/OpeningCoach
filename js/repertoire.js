@@ -145,6 +145,19 @@ export function recordReview(id, mistakes) {
 }
 
 // After "learn" mode: schedule the first test right away (doesn't count as a review).
+// How far you are with an opening: lines learned (seen in Learn mode or practised)
+// and lines mastered (last practice from memory had no mistakes).
+export function openingProgress(op) {
+  let learned = 0, mastered = 0;
+  for (const id of op.lineIds) {
+    const s = cardState(id);
+    if (!s) continue;
+    learned++;
+    if ((s.interval || 0) >= 1) mastered++;
+  }
+  return { total: op.lineIds.length, learned, mastered };
+}
+
 export function markLearned(id) {
   const p = getProgress();
   if (!p[id]) {
