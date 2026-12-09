@@ -128,3 +128,14 @@ export async function loadGames(username, months, onProgress = () => {}) {
   games.sort((a, b) => b.end - a.end);
   return games;
 }
+
+// Full PGN of one game (the cached summaries only keep the opening moves): read it from the
+// month's archive on chess.com.
+export async function fetchGamePgn(username, game) {
+  const d = new Date(game.end * 1000);
+  const url = `${API}${username.toLowerCase()}/games/${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  const j = await getJSON(url);
+  const g = (j.games || []).find(x => x.url === game.url);
+  if (!g?.pgn) throw new Error('This game could not be found on chess.com.');
+  return g.pgn;
+}

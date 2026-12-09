@@ -7,7 +7,7 @@ import { pct, buildTree } from '../analysis.js';
 import { addMistakeCard, matchLine, libraryIndex, fenKey } from '../repertoire.js';
 import { mistakeRow } from './coach.js';
 
-const TABS = [['openings', 'Openings'], ['check', 'Repertoire check'], ['mistakes', 'Engine mistakes'], ['tree', 'My opening tree'], ['list', 'Game list']];
+const TABS = [['list', 'Game list & review'], ['openings', 'Openings'], ['check', 'Repertoire check'], ['mistakes', 'Engine mistakes'], ['tree', 'My opening tree']];
 
 export function renderGames(root, params) {
   const tab = params.tab || 'openings';
@@ -182,7 +182,7 @@ function listTab(root) {
       h('td', g.opp, h('span.muted', ` (${g.oppRating})`)),
       h('td', g.family, g.variation ? h('span.muted.small', ' ' + g.variation) : ''),
       h('td.small.muted', g.sans.slice(0, 8).map((s, i) => i % 2 === 0 ? `${i / 2 + 1}.${s}` : s).join(' ')),
-      h('td', h('a', { href: g.url, target: '_blank', rel: 'noopener' }, '↗'))));
+      h('td', h('a.btn.sm', { href: '#/review?g=' + encodeURIComponent(g.url) }, '🔍 Review'), ' ', h('a', { href: g.url, target: '_blank', rel: 'noopener', title: 'Open on chess.com' }, '↗'))));
   }
   table.append(tb);
   root.append(h('div.card', table));

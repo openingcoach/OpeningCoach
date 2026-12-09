@@ -6,7 +6,7 @@ import { h } from './ui.js';
 const G = CONFIG.guest || {};
 export const GUEST_OPENINGS = G.openings || ['italian-white', 'caro-kann'];
 export const GUEST_PUZZLES_PER_DAY = G.puzzlesPerDay ?? 10;
-export const GUEST_LOCKED_ROUTES = G.lockedRoutes || ['play', 'games', 'explorer'];
+export const GUEST_LOCKED_ROUTES = G.lockedRoutes || ['play', 'games', 'review', 'explorer'];
 
 // A guest = accounts are switched on but nobody is signed in.
 export const isGuest = () => cloud.enabled && !cloud.session;

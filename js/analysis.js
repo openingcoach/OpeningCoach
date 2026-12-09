@@ -156,7 +156,7 @@ export async function engineScan(games, { maxGames = 25, maxPly = 24, depth = 11
       const best = await engine.analyse(fen, depth);
       if (!best.best || best.best === playedUci) continue;
       // Moves from the opening library are established theory: never flag them.
-      if (libraryIndex().get(fenKey(fen))?.has(moves[i].san)) continue;
+      if (libraryIndex().get(fenKey(fen))?.get(moves[i].san)?.lines.some(id => !id.startsWith('trap-'))) continue;
       const played = await engine.analyse(fen, depth, { searchmoves: playedUci });
       const bestCp = scoreCp(best), playedCp = scoreCp(played);
       const drop = Math.max(0, winChance(bestCp) - winChance(playedCp));

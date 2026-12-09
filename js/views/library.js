@@ -7,6 +7,10 @@ import { isGuest, openingLocked, signupWall, GUEST_OPENINGS } from '../access.js
 import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText, fmtEval, winPct } from '../evals.js';
 import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, lineMastery, cardState } from '../repertoire.js';
 
+// ECO = Encyclopaedia of Chess Openings code (e.g. D02), shown on each opening.
+const ECO_TIP = "ECO code: the opening's number in the Encyclopaedia of Chess Openings, the standard catalogue used by chess books, databases and sites like chess.com. A = flank openings (1.c4, 1.Nf3…) · B = 1.e4 without 1…e5 (Sicilian, Caro-Kann…) · C = 1.e4 e5 and the French · D = 1.d4 d5 (Queen's Gambit, London…) · E = Indian defences (Nimzo, King's Indian…).";
+function toastEco() { alert(ECO_TIP.replace(/ · /g, '\n')); }
+
 let filter = { cat: 'all', side: 'all', q: '', repOnly: false };
 
 function openingFen(op) {
@@ -59,7 +63,7 @@ export function renderLibrary(root) {
         miniBoard(openingFen(op), { orientation: op.side === 'w' ? 'white' : 'black', size: 180 }),
         h('div.op-info',
           h('div.op-top', h('span.side-dot', { class: op.side }), h('b', op.name), star),
-          h('div.op-meta', h('span.chip', op.level), h('span.chip', op.eco), h('span.chip', `${op.lines.length} line${op.lines.length > 1 ? 's' : ''}`)),
+          h('div.op-meta', h('span.chip', op.level), h('span.chip', { title: ECO_TIP }, op.eco), h('span.chip', `${op.lines.length} line${op.lines.length > 1 ? 's' : ''}`)),
           h('div.op-sum', op.summary),
           op.category !== 'traps' ? h('div.mastery', h('div', { style: { width: Math.round(m * 100) + '%' } })) : null)));
     }
@@ -99,7 +103,7 @@ export function renderOpening(root, id) {
   side.append(
     h('a.back', { href: '#/library' }, '← Library'),
     h('h1.op-title', h('span.side-dot', { class: op.side }), op.name),
-    h('div.op-meta', h('span.chip', op.side === 'w' ? 'You play White' : 'You play Black'), h('span.chip', op.level), h('span.chip', 'ECO ' + op.eco)),
+    h('div.op-meta', h('span.chip', op.side === 'w' ? 'You play White' : 'You play Black'), h('span.chip', op.level), h('span.chip.eco-chip', { title: ECO_TIP, onclick: () => toastEco() }, 'ECO ' + op.eco + ' ⓘ')),
     h('p', op.summary),
     h('div.ideas', h('b', 'Key ideas'), h('ul', op.ideas.map(i => h('li', i)))),
     h('div.btn-row', isGuest() ? null : starBtn, h('a.btn.primary', { href: `#/train?mode=learn&opening=${op.id}` }, '📘 Learn all lines'), h('a.btn', { href: `#/train?mode=drill&opening=${op.id}` }, '🎯 Practice all'), op.category !== 'traps' && !isGuest() ? h('a.btn', { href: `#/play?opening=${op.id}` }, '🤝 Play it vs Coach') : null),
