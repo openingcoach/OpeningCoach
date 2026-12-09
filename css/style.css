@@ -527,3 +527,4 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .eval-graph { flex: none; }
 .review-panel > * { flex-shrink: 0; }
 .eco-chip { cursor: help; }
+.grid-head { grid-column: 1 / -1; margin-top: 6px; } .grid-head h2 { margin: 8px 0 2px; } .grid-head p { margin: 0 0 4px; }

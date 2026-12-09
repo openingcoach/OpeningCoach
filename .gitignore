@@ -11,3 +11,4 @@ resources/
 dist/
 *.jks
 *.keystore
+marketing/

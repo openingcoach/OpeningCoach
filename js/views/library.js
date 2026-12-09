@@ -37,7 +37,7 @@ export function renderLibrary(root) {
   root.append(
     h('div.page-head', h('h1', 'Opening Library'), h('p.muted', 'Pick openings for your repertoire (★), learn their lines and practice them with spaced repetition.')),
     isGuest() ? h('div.card.guest-banner', h('span.grow', '🔓 As a guest you can learn: ', GUEST_OPENINGS.map(getOpening).filter(Boolean).map((o, i) => [i ? ', ' : '', h('b', o.name), o.side === 'w' ? ' (White)' : ' (Black)']), '. Sign up free to unlock all openings.'),
-      h('a.btn.primary', { href: '#/signup' }, 'Sign up free'), h('a.btn', { href: '#/login' }, 'Log in')) : null,
+      h('a.btn.primary', { href: '#/signup' }, 'Sign up free'), h('a.btn', { href: '#/login' }, 'Log in')) : '',
     h('div.toolbar', tabs, h('div.grow'), search, sideSel, repChk),
     grid,
   );
@@ -53,7 +53,18 @@ export function renderLibrary(root) {
     if (!ops.length) grid.append(h('p.muted', 'No openings match.'));
     // guests: free openings first
     if (isGuest()) ops.sort((a, b) => openingLocked(a.id) - openingLocked(b.id));
+    // Traps tab: traps you set first, then how to defend against them
+    const isDef = o => o.id.startsWith('trap-def-');
+    const grouped = filter.cat === 'traps' && !isGuest();
+    if (grouped) ops.sort((a, b) => isDef(a) - isDef(b));
+    let lastGroup = null;
     for (const op of ops) {
+      if (grouped && isDef(op) !== lastGroup) {
+        lastGroup = isDef(op);
+        grid.append(h('div.grid-head', lastGroup
+          ? [h('h2', '🛡 How to defend against traps'), h('p.muted', 'You are the one being trapped: learn the safe moves, and how to punish the trick.')]
+          : [h('h2', '🪤 Traps you can set'), h('p.muted', 'Each trap shows the trick, and what to do when the opponent does not fall for it.')]));
+      }
       const locked = openingLocked(op.id);
       const inRep = inRepertoire(op.id);
       const m = mastery(op);

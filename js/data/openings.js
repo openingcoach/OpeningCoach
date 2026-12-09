@@ -8,6 +8,7 @@ import WHITE from './openings/white.js';
 import BLACK_E5 from './openings/black_e5.js';
 import BLACK_E4_TRAPS from './openings/black_e4_traps.js';
 import BLACK_D4 from './openings/black_d4.js';
+import TRAPS_MORE from './openings/traps_more.js';
 
 const isTrap = o => o.category === 'traps';
 export const OPENINGS = [
@@ -16,6 +17,7 @@ export const OPENINGS = [
   ...BLACK_E4_TRAPS.filter(o => !isTrap(o)),
   ...BLACK_D4,
   ...BLACK_E4_TRAPS.filter(isTrap),
+  ...TRAPS_MORE,
 ];
 
 export const CATEGORIES = [
