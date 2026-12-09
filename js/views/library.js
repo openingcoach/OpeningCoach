@@ -107,7 +107,7 @@ export function renderOpening(root, id) {
   const orientation = op.side === 'w' ? 'white' : 'black';
   bar.setOrientation(orientation);
   const chip = evalChip();
-  let current = getLine(op.lineIds[0]);
+  let current = getLine(op.lineIds.find(id => !cardState(id)) || op.lineIds[0]);
   let ply = 0;
   const board = new Board(boardEl, { orientation });
   board.interactive = false;
@@ -118,6 +118,7 @@ export function renderOpening(root, id) {
   const goalBox = h('div.line-goal');
   const linesBox = h('div.lines');
   const progressHost = h('div');
+  const learnBtn = h('a.btn.primary');
   const starBtn = h('button.btn', { onclick: () => { toggleRepertoire(op.id); upd(); } });
   function upd() { const on = inRepertoire(op.id); starBtn.textContent = on ? '★ In my repertoire' : '☆ Add to repertoire'; starBtn.classList.toggle('primary', !on); }
   upd();
@@ -129,7 +130,7 @@ export function renderOpening(root, id) {
     h('p', op.summary),
     progressHost,
     h('div.ideas', h('b', 'Key ideas'), h('ul', op.ideas.map(i => h('li', i)))),
-    h('div.btn-row', isGuest() ? null : starBtn, h('a.btn.primary', { href: `#/train?mode=learn&opening=${op.id}` }, '📘 Learn all lines'), h('a.btn', { href: `#/train?mode=drill&opening=${op.id}` }, '🎯 Practice all'), op.category !== 'traps' && !isGuest() ? h('a.btn', { href: `#/play?opening=${op.id}` }, '🤝 Play it vs Coach') : null),
+    h('div.btn-row', isGuest() ? null : starBtn, learnBtn, h('a.btn', { href: `#/train?mode=drill&opening=${op.id}` }, '🎯 Practice all'), op.category !== 'traps' && !isGuest() ? h('a.btn', { href: `#/play?opening=${op.id}` }, '🤝 Play it vs Coach') : null),
     h('h3', 'Lines'), linesBox,
     h('div.viewer', h('div.nav-row',
       h('button.btn.icon', { onclick: () => go(0) }, '⏮'), h('button.btn.icon', { onclick: () => go(ply - 1) }, '◀'),
@@ -141,16 +142,23 @@ export function renderOpening(root, id) {
   function drawLines() {
     linesBox.innerHTML = '';
     progressHost.replaceChildren(progressBar(op, { big: true }));
-    op.lineIds.forEach(lid => {
+    const left = op.lineIds.filter(id => !cardState(id)).length;
+    learnBtn.href = `#/train?mode=learn&opening=${op.id}${left ? '' : '&all=1'}`;
+    learnBtn.textContent = left === op.lineIds.length ? '📘 Learn all lines' : left ? `📘 Continue learning (${left} new line${left > 1 ? 's' : ''})` : '📘 Go through all lines again';
+    op.lineIds.forEach((lid, n) => {
       const l = getLine(lid);
       const st = cardState(lid);
-      const status = !st ? 'new' : st.due <= Date.now() ? 'due' : 'ok';
-      linesBox.append(h('div.line-row', { class: l === current ? 'active' : '', onclick: () => { current = l; go(0); drawLines(); } },
-        h('span.status', { class: status, title: status === 'new' ? 'Not learned yet' : status === 'due' ? 'Due for review' : `Next review in ${Math.ceil((st.due - Date.now()) / 86400000)}d` }),
-        endChip(l), h('span.grow', l.name),
-        h('span.muted.small', `${Math.ceil(l.moves.length / 2)} moves`),
-        h('a.btn.sm', { href: `#/train?mode=learn&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Learn'),
-        h('a.btn.sm', { href: `#/train?mode=drill&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Practice')));
+      const mastered = st && (st.interval || 0) >= 1, due = st && st.due <= Date.now();
+      const [cls, label, tip] = !st ? ['new', 'New', 'Not learned yet']
+        : mastered ? [due ? 'due' : 'ok', '★ Mastered', due ? 'Mastered: due for a practice now' : `Mastered: next practice in ${Math.ceil((st.due - Date.now()) / 86400000)} day(s)`]
+        : ['learned', '✓ Learned', 'Learned: now practise it from memory without mistakes to master it'];
+      linesBox.append(h('div.line-row', { class: (l === current ? 'active ' : '') + 'st-' + cls, onclick: () => { current = l; go(0); drawLines(); } },
+        h('span.line-n', `${n + 1}.`),
+        h('div.line-main',
+          h('div.line-top', h('span.line-status', { class: cls, title: tip }, label), endChip(l), h('span.line-name', l.name)),
+          h('div.line-bottom', h('span.muted.small', `${Math.ceil(l.moves.length / 2)} moves`), h('span.grow'),
+            h('a.btn.sm', { class: st ? '' : 'primary', href: `#/train?mode=learn&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, st ? 'Learn again' : 'Learn'),
+            h('a.btn.sm', { href: `#/train?mode=drill&line=${encodeURIComponent(lid)}`, onclick: e => e.stopPropagation() }, 'Practice')))));
     });
   }
 

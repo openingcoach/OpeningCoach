@@ -15,7 +15,9 @@ function buildQueue(params) {
   if (params.line) q.push({ type: 'line', id: params.line });
   else if (params.opening) {
     const op = getOpening(params.opening);
-    op?.lineIds.forEach(id => q.push({ type: 'line', id }));
+    // Learn mode: continue with the lines not learned yet (all of them once everything is learned)
+    const fresh = params.mode === 'learn' && !params.all ? op?.lineIds.filter(id => !cardState(id)) : null;
+    (fresh && fresh.length ? fresh : op?.lineIds || []).forEach(id => q.push({ type: 'line', id }));
   } else if (params.mode === 'mistakes') {
     const cards = params.card ? getMistakeCards().filter(c => c.id === params.card) : params.due ? dueMistakeCards() : getMistakeCards();
     cards.forEach(c => q.push({ type: 'pos', card: c }));
