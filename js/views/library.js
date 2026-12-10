@@ -3,7 +3,7 @@ import { Chess } from '../../vendor/chess.js';
 import { Board } from '../board.js';
 import { h, miniBoard, moveSound, plyLabel } from '../ui.js';
 import { CATEGORIES } from '../data/openings.js';
-import { isGuest, openingLocked, signupWall, GUEST_OPENINGS } from '../access.js';
+import { isGuest, openingLocked, signupWall, GUEST_OPENINGS, routeLocked } from '../access.js';
 import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText, fmtEval, winPct } from '../evals.js';
 import { getOpenings, getOpening, getLine, inRepertoire, toggleRepertoire, cardState, openingProgress } from '../repertoire.js';
 
@@ -135,7 +135,9 @@ export function renderOpening(root, id) {
     h('div.viewer', h('div.nav-row',
       h('button.btn.icon', { onclick: () => go(0) }, '⏮'), h('button.btn.icon', { onclick: () => go(ply - 1) }, '◀'),
       h('button.btn.icon', { onclick: () => go(ply + 1) }, '▶'), h('button.btn.icon', { onclick: () => go(current.moves.length) }, '⏭'),
-      h('button.btn.icon', { title: 'Flip', onclick: () => board.flip() }, '⇅')),
+      h('button.btn.icon', { title: 'Flip', onclick: () => board.flip() }, '⇅'),
+      h('button.btn.sm', { title: 'Try other moves from this position with Stockfish', onclick: () => {
+        location.hash = `#/explorer?moves=${encodeURIComponent(current.moves.slice(0, ply).map(m => m.san).join(' '))}&engine=1&side=${op.side}`; } }, routeLocked('explorer') ? '🔬 Explore from here 🔒' : '🔬 Explore from here')),
       goalBox, chip, moveBox, commentBox),
   );
 

@@ -14,6 +14,9 @@ export function renderExplorer(root, params) {
   let history = [];   // verbose moves from startFen
   let cursor = 0;
   if (params.play) { try { const c = new Chess(startFen); history.push(c.move(params.play)); cursor = 1; } catch {} }
+  // moves=e4 e5 Nf3 ...: start from a game/line, so you can step back and try other moves
+  if (params.moves) { const c = new Chess(startFen); for (const san of params.moves.split(' ').filter(Boolean)) { try { history.push(c.move(san)); } catch { break; } } cursor = history.length; }
+  if (params.engine === '1') engineOn = true;
 
   const boardEl = h('div.board-host');
   const evalBar = h('div.evalbar', h('div.fill'), h('span.ev'));
@@ -34,6 +37,7 @@ export function renderExplorer(root, params) {
   const startColor = new Chess(startFen).turn();
   if (params.fen && startColor === 'b' && !params.play) board.setOrientation('black');
   if (params.fen && params.play && startColor === 'b') board.setOrientation('black');
+  if (params.side === 'b') board.setOrientation('black');
 
   function play(mv) {
     history = history.slice(0, cursor);

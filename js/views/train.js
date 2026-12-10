@@ -3,7 +3,7 @@ import { Chess } from '../../vendor/chess.js';
 import { Board } from '../board.js';
 import { h, sound, moveSound, toast, plyLabel, celebrate } from '../ui.js';
 import { settings } from '../settings.js';
-import { openingLocked, signupWall } from '../access.js';
+import { openingLocked, signupWall, routeLocked } from '../access.js';
 import { createEvalBar, evalChip, setEvalChip, evalWhite, outcomeText } from '../evals.js';
 import {
   getLine, getOpening, dueLines, newLines, dueMistakeCards, recordReview, markLearned,
@@ -88,11 +88,17 @@ export function renderTrain(root, params) {
   const btnShow = h('button.btn', { onclick: () => showMove() }, 'Show move');
   const btnRestart = h('button.btn', { onclick: () => startCard() }, '↺ Restart');
   const btnNext = h('button.btn.primary', { onclick: () => next() }, 'Next ▶');
+  // open the current position in the Explorer (new tab, so this session keeps going)
+  const btnExplore = h('a.btn', { target: '_blank', rel: 'noopener', title: 'Try other moves from here with Stockfish (opens in a new tab)',
+    onclick: () => { btnExplore.href = line
+      ? `#/explorer?moves=${encodeURIComponent(chess.history().join(' '))}&engine=1&side=${userColor}`
+      : `#/explorer?fen=${encodeURIComponent(chess.fen())}&engine=1&side=${userColor}`; } }, routeLocked('explorer') ? '🔬 Explore 🔒' : '🔬 Explore');
   const btnFlip = h('button.btn.icon', { title: 'Flip board', onclick: () => board.flip() }, '⇅');
   panel.append(
     h('div.train-head', modeEl, counterEl, btnFlip),
     titleEl, chip, movesEl, commentEl, feedbackEl,
-    h('div.btn-row', btnHint, btnShow, btnRestart, btnNext),
+    h('div.btn-row', btnHint, btnShow, btnRestart, btnExplore, btnNext),
+    h('div.muted.small', '🔬 Explore: what if the opponent plays something else? Step back, try any move and let Stockfish show the best answer.'),
     h('div.muted.small', 'Tip: drag or click pieces. Right-click to draw arrows.'),
   );
 
@@ -103,6 +109,7 @@ export function renderTrain(root, params) {
     counterEl.textContent = `${qi + 1} / ${queue.length}`;
     feedbackEl.textContent = ''; feedbackEl.className = 'feedback';
     btnNext.disabled = true;
+    btnNext.textContent = 'Next ▶';
     board.setArrows([]);
     if (item.type === 'line') {
       card = null;
@@ -318,14 +325,11 @@ export function renderTrain(root, params) {
         celebrate(pr.learned === pr.total ? `🏆 ${op.name} complete!` : '🎉 New line learned!',
           pr.learned === pr.total ? `You have learned all ${pr.total} lines. Amazing work!`
             : `${pr.learned} / ${pr.total} lines of the ${op.name}. ${pr.total - pr.learned === 1 ? 'Just one more to go!' : 'Keep going!'}`);
-        // offer the next unlearned line of this opening, unless it is already coming up in this session
-        const upcoming = new Set(queue.slice(qi + 1).map(q => q.id));
-        const nextId = op.lineIds.find(id => !cardState(id) && !upcoming.has(id));
-        if (nextId && !upcoming.size) feedbackEl.after(h('div.btn-row.next-line', h('a.btn', { href: `#/train?mode=learn&line=${encodeURIComponent(nextId)}&t=${Date.now()}` }, `📘 Learn the next line: ${getLine(nextId).name}`)));
       } else sound.done();
       const btnTest = h('button.btn.primary', { onclick: () => { queue.splice(qi + 1, 0, { type: 'line', id: line.id, forceTest: true }); btnTest.remove(); next(); } }, 'Test me now');
       feedbackEl.append(' ', btnTest);
       results.push({ name: line.name, learned: true });
+      if (qi === queue.length - 1) { const nid = nextLearnId(); btnNext.textContent = nid ? `Next line: ${getLine(nid).name} ▶` : 'Finish ✓'; }
       return;
     }
     done(mistakesThis);
@@ -349,8 +353,20 @@ export function renderTrain(root, params) {
   function next() {
     panel.querySelector('.outcome-box')?.remove(); panel.querySelector('.next-line')?.remove();
     qi++;
-    if (qi >= queue.length) return summary();
+    if (qi >= queue.length) {
+      // learning: carry on with the next line of this opening that is not learned yet
+      const nid = nextLearnId();
+      if (!nid) return summary();
+      queue.push({ type: 'line', id: nid, learnFirst: true });
+    }
     startCard();
+  }
+
+  function nextLearnId() {
+    if (mode !== 'learn' || !line) return null;
+    const op = getOpening(line.opening.id);
+    const seen = new Set(queue.map(q => q.id));
+    return op?.lineIds.find(id => !cardState(id) && !seen.has(id)) || null;
   }
 
   function summary() {

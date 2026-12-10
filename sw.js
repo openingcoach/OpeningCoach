@@ -2,7 +2,7 @@
 // Code (HTML/JS/CSS) is network-first, so updates arrive immediately when online.
 // Big static files (engine, puzzles, pieces, icons) are cache-first.
 // Requests to other sites (chess.com, Supabase) are never cached.
-const VERSION = 'oc-v8';
+const VERSION = 'oc-v9';
 const PRECACHE = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'vendor/chess.js', 'vendor/stockfish/stockfish.js', 'vendor/stockfish/stockfish.wasm',
