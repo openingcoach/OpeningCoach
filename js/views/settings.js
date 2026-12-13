@@ -90,7 +90,9 @@ export function renderSettings(root) {
       h('p.small.muted', 'Install Opening Coach on your phone or computer: it gets its own icon, opens full-screen and works offline (puzzles, training and the engine).'),
     !standalone ? h('div.btn-row',
       window.__installPrompt ? installBtn : null,
-      CONFIG.androidApkUrl ? h('a.btn', { href: CONFIG.androidApkUrl }, '🤖 Download Android app (APK)') : null) : null,
+      CONFIG.androidPlayUrl ? h('a.btn', { href: CONFIG.androidPlayUrl, target: '_blank', rel: 'noopener' }, '🤖 Google Play') : null,
+      CONFIG.androidApkUrl ? h('a.btn', { href: CONFIG.androidApkUrl }, '🤖 Download Android app (APK)') : null,
+      CONFIG.iosAppUrl ? h('a.btn', { href: CONFIG.iosAppUrl, target: '_blank', rel: 'noopener' }, ' App Store') : null) : null,
     !standalone && !window.__installPrompt ? h('p.small.muted', 'Android (Chrome): menu ⋮ → "Install app" / "Add to Home screen". iPhone (Safari): Share → "Add to Home Screen".') : null));
 
   // Data

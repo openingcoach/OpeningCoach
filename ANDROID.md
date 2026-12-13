@@ -1,5 +1,7 @@
 # Opening Coach on Android
 
+(For iPhone and iPad, see [IOS.md](IOS.md).)
+
 There are two ways to get Opening Coach on Android. You can offer both.
 
 | | Installable web app (PWA) | Android app (APK / Google Play) |
@@ -43,7 +45,7 @@ GitHub builds the app and attaches the APK to a **Release**. A permanent downloa
 ```
 https://github.com/YOUR-NAME/opening-coach/releases/latest/download/opening-coach.apk
 ```
-Put that link in `androidApkUrl` in [`js/config.js`](js/config.js), and a **Download Android app** button appears in Settings. For each new version, push a new tag such as `v1.0.1` or `v1.1.0`.
+Put that link in `androidApkUrl` in [`js/config.js`](js/config.js), and a **Download Android app** button appears in Settings. Phone visitors to the website also get a banner that offers the app. Once the app is on Google Play, put its link in `androidPlayUrl` instead. For each new version, push a new tag such as `v1.0.1` or `v1.1.0`.
 
 > The file is called `opening-coach.apk` once signing is set up (below). Until then the workflow builds `opening-coach-debug.apk`.
 

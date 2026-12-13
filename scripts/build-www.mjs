@@ -1,4 +1,4 @@
-// Copies the website files into www/ (the folder Capacitor packs into the Android app).
+// Copies the website files into www/ (the folder Capacitor packs into the Android and iOS apps).
 import { cpSync, rmSync, mkdirSync } from 'node:fs';
 rmSync('www', { recursive: true, force: true });
 mkdirSync('www');

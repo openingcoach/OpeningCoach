@@ -567,3 +567,13 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .line-n { padding-top: 3px; }
 .celebrate-msg.warn { border-color: var(--warn); }
 .celebrate-msg.warn .celebrate-title { color: var(--warn); }
+
+/* "get the app" banner for phone visitors */
+.install-banner { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 9000; display: flex; align-items: center; gap: 10px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 14px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  animation: ib-in .35s ease-out; transition: opacity .3s, transform .3s; }
+.install-banner.out { opacity: 0; transform: translateY(20px); }
+.install-banner img { width: 42px; height: 42px; border-radius: 10px; flex: none; }
+.install-banner .small { color: var(--muted); line-height: 1.35; }
+.install-x { background: none; border: 0; color: var(--muted); font-size: 26px; line-height: 1; padding: 0 4px; cursor: pointer; }
+@keyframes ib-in { from { opacity: 0; transform: translateY(30px); } }

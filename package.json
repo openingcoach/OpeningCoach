@@ -2,7 +2,7 @@
   "name": "opening-coach",
   "version": "1.0.0",
   "private": true,
-  "description": "Opening Coach: chess opening trainer. The website needs no build step; this file is only used to build the Android app (see ANDROID.md).",
+  "description": "Opening Coach: chess opening trainer. The website needs no build step; this file is only used to build the Android and iOS apps (see ANDROID.md and IOS.md).",
   "scripts": {
     "www": "node scripts/build-www.mjs"
   },
@@ -10,11 +10,14 @@
     "@capacitor/android": "^9.1.0",
     "@capacitor/app": "^9.0.2",
     "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
     "@capacitor/splash-screen": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.0"
   },
-  "engines": { "node": ">=24" }
+  "engines": {
+    "node": ">=24"
+  }
 }

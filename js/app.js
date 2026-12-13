@@ -19,6 +19,7 @@ import { isGuest, routeLocked, signupWall } from './access.js';
 import { renderLogin } from './views/login.js';
 import { renderReview } from './views/review.js';
 import { renderDrills } from './views/drills.js';
+import { maybeShowInstallBanner } from './install.js';
 
 applyTheme();
 
@@ -119,6 +120,7 @@ function render() {
 }
 
 window.addEventListener('hashchange', render);
+maybeShowInstallBanner();
 // training progress changed (line practised, drill added...): refresh the menu badges
 window.addEventListener('oc-progress', () => drawNav(parseHash().route));
 // the admin menu / premium badge appear once the server tells us the user's plan

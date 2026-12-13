@@ -24,6 +24,9 @@ export const CONFIG = {
   // Link to the Android APK, shown in Settings -> Get the app. e.g.
   // 'https://github.com/YOUR-NAME/opening-coach/releases/latest/download/opening-coach.apk'
   androidApkUrl: '',
+  // Store links once the apps are published (see ANDROID.md and IOS.md). Phone visitors are offered these.
+  androidPlayUrl: '',   // e.g. 'https://play.google.com/store/apps/details?id=com.openingcoach.app'
+  iosAppUrl: '',        // e.g. 'https://apps.apple.com/app/id1234567890'
   contactEmail: 'openingcoach@gmail.com',         // shown on the login page for questions / data deletion requests (optional)
 };
 

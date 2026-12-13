@@ -1,0 +1,136 @@
+# Builds the iPhone/iPad app on GitHub's Mac servers (free for public repositories), so no Mac is needed.
+# Without signing secrets: an unsigned build for the iOS Simulator (checks that the app builds).
+# With the secrets described in IOS.md: a signed build that is uploaded to App Store Connect / TestFlight.
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      HAS_SIGNING: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
+      HAS_UPLOAD: ${{ secrets.APPSTORE_API_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install Capacitor
+        run: npm install
+
+      - name: Copy web files into www/
+        run: node scripts/build-www.mjs
+
+      - name: Create the iOS project
+        run: npx cap add ios
+
+      - name: Generate app icon and splash screen
+        continue-on-error: true
+        run: |
+          mkdir -p resources
+          cp assets/icons/icon-1024.png resources/icon-only.png
+          cp assets/icons/icon-foreground.png resources/icon-foreground.png
+          cp assets/icons/icon-background.png resources/icon-background.png
+          cp assets/icons/splash-2732.png resources/splash.png
+          cp assets/icons/splash-2732.png resources/splash-dark.png
+          npx capacitor-assets generate --ios --assetPath resources
+
+      - name: Copy web files into the iOS project
+        run: npx cap sync ios
+
+      - name: Find the Xcode project
+        run: |
+          if [ -d ios/App/App.xcworkspace ]; then echo "XC=-workspace ios/App/App.xcworkspace" >> $GITHUB_ENV;
+          else echo "XC=-project ios/App/App.xcodeproj" >> $GITHUB_ENV; fi
+          VERSION_NAME="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "VERSION_NAME=$VERSION_NAME" >> $GITHUB_ENV
+          xcodebuild -version
+
+      - name: Build for the iOS Simulator (no signing secrets set)
+        if: env.HAS_SIGNING != 'true'
+        run: |
+          set -o pipefail
+          xcodebuild $XC -scheme App -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            MARKETING_VERSION=$VERSION_NAME CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          mkdir -p dist
+          APP=$(find build/Build/Products -name "*.app" -maxdepth 3 | head -1)
+          (cd "$(dirname "$APP")" && zip -qr "$GITHUB_WORKSPACE/dist/opening-coach-simulator.zip" "$(basename "$APP")")
+
+      - name: Install the signing certificate and profile
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          KC=$RUNNER_TEMP/build.keychain-db; KCP=$(uuidgen)
+          echo "$P12" | base64 -d > $RUNNER_TEMP/cert.p12
+          security create-keychain -p "$KCP" $KC
+          security set-keychain-settings -lut 21600 $KC
+          security unlock-keychain -p "$KCP" $KC
+          security import $RUNNER_TEMP/cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k $KC
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCP" $KC > /dev/null
+          security list-keychain -d user -s $KC
+          echo "$PROFILE" | base64 -d > $RUNNER_TEMP/app.mobileprovision
+          UUID=$(/usr/libexec/PlistBuddy -c 'Print UUID' /dev/stdin <<< "$(security cms -D -i $RUNNER_TEMP/app.mobileprovision)")
+          NAME=$(/usr/libexec/PlistBuddy -c 'Print Name' /dev/stdin <<< "$(security cms -D -i $RUNNER_TEMP/app.mobileprovision)")
+          TEAM=$(/usr/libexec/PlistBuddy -c 'Print TeamIdentifier:0' /dev/stdin <<< "$(security cms -D -i $RUNNER_TEMP/app.mobileprovision)")
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp $RUNNER_TEMP/app.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/$UUID.mobileprovision
+          echo "PROFILE_NAME=$NAME" >> $GITHUB_ENV
+          echo "TEAM_ID=$TEAM" >> $GITHUB_ENV
+
+      - name: Build and sign (App Store)
+        if: env.HAS_SIGNING == 'true'
+        run: |
+          set -o pipefail
+          APP_ID=$(node -p "require('./capacitor.config.json').appId")
+          xcodebuild $XC -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath build/App.xcarchive \
+            MARKETING_VERSION=$VERSION_NAME CURRENT_PROJECT_VERSION=$GITHUB_RUN_NUMBER \
+            CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=$TEAM_ID CODE_SIGN_IDENTITY="Apple Distribution" \
+            PRODUCT_BUNDLE_IDENTIFIER=$APP_ID PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" archive | tail -40
+          cat > build/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>provisioningProfiles</key><dict><key>$APP_ID</key><string>$PROFILE_NAME</string></dict>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath build/App.xcarchive -exportOptionsPlist build/ExportOptions.plist -exportPath build/export | tail -20
+          mkdir -p dist
+          cp build/export/*.ipa dist/opening-coach.ipa
+
+      - name: Upload to App Store Connect (TestFlight)
+        if: env.HAS_SIGNING == 'true' && env.HAS_UPLOAD == 'true'
+        env:
+          KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          xcrun altool --upload-app -t ios -f dist/opening-coach.ipa --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opening-coach-ios
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Remove the temporary keychain
+        if: always() && env.HAS_SIGNING == 'true'
+        run: security delete-keychain $RUNNER_TEMP/build.keychain-db || true

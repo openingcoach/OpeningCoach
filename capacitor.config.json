@@ -7,6 +7,14 @@
     "adjustMarginsForEdgeToEdge": "auto"
   },
   "plugins": {
-    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#312e2b", "showSpinner": false }
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#312e2b",
+      "showSpinner": false
+    }
+  },
+  "ios": {
+    "backgroundColor": "#312e2b",
+    "contentInset": "automatic"
   }
 }
