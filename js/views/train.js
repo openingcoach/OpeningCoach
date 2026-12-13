@@ -339,8 +339,13 @@ export function renderTrain(root, params) {
     finished = true;
     const id = card ? card.id : line.id;
     const s = recordReview(id, mistakes);
-    if (mistakes === 0) sound.done();
     const days = s.interval;
+    const when = `Next review in ${days} day${days === 1 ? '' : 's'}.`;
+    if (card) {
+      if (mistakes === 0) celebrate('✅ Solved!', `You found ${card.best}. ${when}`, { fireworks: false });
+      else celebrate('🏁 Drill finished', 'This position comes back soon for another try.', { fireworks: false, warn: true });
+    } else if (mistakes === 0) celebrate('✅ Line complete!', `Perfect, no mistakes. ${when}`);
+    else celebrate('🏁 End of the line', `${mistakes} mistake${mistakes > 1 ? 's' : ''}. This line comes back soon for another try.`, { fireworks: false, warn: true });
     feedbackEl.className = 'feedback ' + (mistakes ? 'warn' : 'good');
     feedbackEl.textContent = mistakes
       ? `Finished with ${mistakes} mistake(s). You'll see this again soon.`

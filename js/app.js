@@ -119,6 +119,8 @@ function render() {
 }
 
 window.addEventListener('hashchange', render);
+// training progress changed (line practised, drill added...): refresh the menu badges
+window.addEventListener('oc-progress', () => drawNav(parseHash().route));
 // the admin menu / premium badge appear once the server tells us the user's plan
 window.addEventListener('cloud-profile', () => { const { route } = parseHash(); if (route === 'admin' || route === 'settings') render(); else drawNav(route); });
 

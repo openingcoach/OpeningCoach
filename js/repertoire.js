@@ -114,7 +114,9 @@ export function matchLine(sans, { side = null, onlyRepertoire = false } = {}) {
 // ---------- Spaced repetition (SM-2 lite) ----------
 const DAY = 86400000;
 export function getProgress() { return pstore.get('progress', {}); }
-function saveProgress(p) { pstore.set('progress', p); }
+// the menu badges listen for this to update without a page reload
+const changed = () => window.dispatchEvent(new Event('oc-progress'));
+function saveProgress(p) { pstore.set('progress', p); changed(); }
 
 export function cardState(id) {
   return getProgress()[id] || null;
@@ -189,7 +191,7 @@ export function lineMastery(id) {
 
 // ---------- Mistake cards (positions from your own games) ----------
 export function getMistakeCards() { return pstore.get('mistakes', []); }
-export function saveMistakeCards(c) { pstore.set('mistakes', c); }
+export function saveMistakeCards(c) { pstore.set('mistakes', c); changed(); }
 export function addMistakeCard(card) {
   const cards = getMistakeCards();
   const id = 'pos:' + fenKey(card.fen) + '|' + card.best;

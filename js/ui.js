@@ -137,13 +137,14 @@ export function timeAgo(ts) {
 }
 
 // ---------- celebration: short fireworks + fanfare (about 1.8 s) ----------
-export function celebrate(title, sub = '') {
-  sound.celebrate();
-  const msg = h('div.celebrate-msg', h('div.celebrate-title', title), sub ? h('div.celebrate-sub', sub) : null);
+export function celebrate(title, sub = '', { fireworks = true, warn = false } = {}) {
+  if (fireworks) sound.celebrate(); else if (warn) sound.bad(); else sound.done();
+  document.querySelectorAll('.celebrate-msg').forEach(m => m.remove());
+  const msg = h('div.celebrate-msg', { class: warn ? 'warn' : '' }, h('div.celebrate-title', title), sub ? h('div.celebrate-sub', sub) : null);
   document.body.append(msg);
   setTimeout(() => msg.classList.add('out'), 2300);
   setTimeout(() => msg.remove(), 2800);
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!fireworks || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   const cv = h('canvas.celebrate-canvas');
   document.body.append(cv);
   const dpr = window.devicePixelRatio || 1;

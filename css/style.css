@@ -565,3 +565,5 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .line-name { font-weight: 600; }
 .line-bottom { display: flex; align-items: center; gap: 6px; }
 .line-n { padding-top: 3px; }
+.celebrate-msg.warn { border-color: var(--warn); }
+.celebrate-msg.warn .celebrate-title { color: var(--warn); }
