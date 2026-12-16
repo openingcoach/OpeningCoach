@@ -280,6 +280,10 @@ create table if not exists public.messages (
 );
 alter table public.messages enable row level security;
 create index if not exists messages_created_idx on public.messages (created_at desc);
+-- Table access for signed-in users; the RLS policies below then let only admins see or change rows.
+-- (No insert grant: messages are added only through send_message().)
+grant select, update, delete on public.messages to authenticated;
+revoke all on public.messages from anon;
 
 drop policy if exists "messages: admin read" on public.messages;
 create policy "messages: admin read" on public.messages for select using (public.is_admin());
