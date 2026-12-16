@@ -19,6 +19,7 @@ import { isGuest, routeLocked, signupWall } from './access.js';
 import { renderLogin } from './views/login.js';
 import { renderReview } from './views/review.js';
 import { renderDrills } from './views/drills.js';
+import { renderAbout } from './views/about.js';
 import { maybeShowInstallBanner } from './install.js';
 
 applyTheme();
@@ -32,9 +33,10 @@ const NAV = [
   ['games', '📊', 'Games & Review'],
   ['explorer', '🔬', 'Explorer'],
   ['settings', '⚙️', 'Settings'],
+  ['about', 'ℹ️', 'About & Help'],
 ];
 
-const SHORT = { drills: 'Drills', library: 'Library', games: 'Games', explorer: 'Analyze' };
+const SHORT = { about: 'About', drills: 'Drills', library: 'Library', games: 'Games', explorer: 'Analyze' };
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
 let cleanup = null;
@@ -103,6 +105,7 @@ function render() {
     explorer: () => renderExplorer(main, params),
     review: () => (params.g || params.src) ? renderReview(main, params) : (location.replace('#/games?tab=review'), null),
     settings: () => renderSettings(main),
+    about: () => renderAbout(main, params),
     login: () => renderLogin(main, 'login'),
     signup: () => renderLogin(main, 'signup'),
     forgot: () => renderLogin(main, 'forgot'),

@@ -27,6 +27,9 @@ export const CONFIG = {
   // Store links once the apps are published (see ANDROID.md and IOS.md). Phone visitors are offered these.
   androidPlayUrl: '',   // e.g. 'https://play.google.com/store/apps/details?id=com.openingcoach.app'
   iosAppUrl: '',        // e.g. 'https://apps.apple.com/app/id1234567890'
+  // YouTube: the video shown on the About page, and the channel link.
+  youtubeVideoId: 'etOQyJFshDQ',
+  youtubeUrl: 'https://www.youtube.com/watch?v=etOQyJFshDQ',
   contactEmail: 'openingcoach@gmail.com',         // shown on the login page for questions / data deletion requests (optional)
 };
 

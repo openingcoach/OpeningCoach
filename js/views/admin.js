@@ -18,7 +18,7 @@ export function renderAdmin(root) {
 
   function drawTabs() {
     tabsEl.innerHTML = '';
-    for (const [id, label] of [['overview', '📈 Overview'], ['users', '👥 Users'], ['usage', '🧭 Feature usage']])
+    for (const [id, label] of [['overview', '📈 Overview'], ['users', '👥 Users'], ['usage', '🧭 Feature usage'], ['messages', '✉️ Messages']])
       tabsEl.append(h('button.tab', { class: tab === id ? 'active' : '', onclick: () => { tab = id; draw(); } }, label));
   }
 
@@ -27,7 +27,7 @@ export function renderAdmin(root) {
     body.innerHTML = '';
     body.append(h('p.muted', 'Loading…'));
     try {
-      const view = tab === 'overview' ? await overview() : tab === 'users' ? await users() : await usage();
+      const view = tab === 'overview' ? await overview() : tab === 'users' ? await users() : tab === 'messages' ? await messages() : await usage();
       body.innerHTML = '';
       body.append(view);
     } catch (e) {
@@ -35,6 +35,26 @@ export function renderAdmin(root) {
       body.append(h('div.card', h('p.feedback.bad', e.message),
         h('p.muted', 'If this says "admins only" or "permission denied", make sure you ran supabase/schema.sql and set is_admin = true for your account (see DEPLOY.md).')));
     }
+  }
+
+  // ---------- contact messages ----------
+  async function messages() {
+    const rows = await rest('messages?select=*&order=created_at.desc&limit=300');
+    const wrap = h('div');
+    const unread = rows.filter(m => !m.is_read).length;
+    wrap.append(h('p.muted', rows.length ? `${rows.length} message(s), ${unread} unread.` : 'No messages yet. Visitors can write to you from the About page.'));
+    for (const m of rows) {
+      const card = h('div.card.msg-card', { class: m.is_read ? 'read' : 'unread' },
+        h('div.msg-head', h('b', m.name || 'Anonymous'), m.email ? h('a', { href: `mailto:${m.email}?subject=${encodeURIComponent('Opening Coach')}` }, ' ' + m.email) : h('span.muted', ' (no email)'),
+          m.user_id ? h('span.chip', 'signed in') : h('span.chip', 'guest'), h('span.grow'), h('span.muted.small', new Date(m.created_at).toLocaleString())),
+        h('p.msg-text', m.message),
+        h('div.btn-row',
+          h('button.btn.sm', { onclick: async () => { await rest(`messages?id=eq.${m.id}`, { method: 'PATCH', body: { is_read: !m.is_read } }); draw(); } }, m.is_read ? 'Mark as unread' : '✓ Mark as read'),
+          m.email ? h('a.btn.sm', { href: `mailto:${m.email}?subject=${encodeURIComponent('Re: your message to Opening Coach')}` }, '↩ Reply by email') : null,
+          h('button.btn.sm', { onclick: async () => { if (!confirm('Delete this message?')) return; await rest(`messages?id=eq.${m.id}`, { method: 'DELETE' }); toast('Deleted'); draw(); } }, '🗑 Delete')));
+      wrap.append(card);
+    }
+    return wrap;
   }
 
   // ---------- overview ----------

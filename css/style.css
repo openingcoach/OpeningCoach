@@ -577,3 +577,25 @@ body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-are
 .install-banner .small { color: var(--muted); line-height: 1.35; }
 .install-x { background: none; border: 0; color: var(--muted); font-size: 26px; line-height: 1; padding: 0 4px; cursor: pointer; }
 @keyframes ib-in { from { opacity: 0; transform: translateY(30px); } }
+.srs-preview { margin: 10px 0 4px; padding: 10px 12px; background: var(--panel2); border-radius: 8px; line-height: 1.5; }
+.msg-card.unread { border-left: 4px solid var(--accent); }
+.msg-card.read { opacity: .75; }
+.msg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.msg-text { white-space: pre-wrap; margin: 10px 0; }
+
+/* about & help */
+.about { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.about-hero { text-align: center; }
+.about-hero .lead { max-width: 700px; margin: 8px auto; }
+.video-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #000; margin: 6px 0 12px; }
+.video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+ol.steps { padding-left: 22px; line-height: 1.55; } ol.steps li { margin-bottom: 10px; }
+.about-list { line-height: 1.55; padding-left: 20px; } .about-list li { margin-bottom: 8px; }
+.tip-box { background: var(--panel2); border-left: 4px solid var(--accent); border-radius: 8px; padding: 10px 14px; margin-top: 10px; line-height: 1.5; }
+.srs-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; }
+.srs-step { background: var(--panel2); border: 1px solid var(--border); border-radius: 16px; padding: 4px 12px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.srs-step.learn { border-color: var(--accent); } .srs-step.ok { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.srs-arrow { color: var(--muted); }
+.contact-form { display: flex; flex-direction: column; gap: 10px; }
+.contact-row { display: flex; gap: 10px; flex-wrap: wrap; } .contact-row input { flex: 1; min-width: 200px; }
+.contact-form input, .contact-form textarea { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font: inherit; }

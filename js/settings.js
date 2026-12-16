@@ -32,6 +32,12 @@ const DEFAULTS = {
   animationMs: 180,
   showHints: true,
   engineDepth: 14,
+  // review schedule (spaced repetition), see the About page and Settings -> Review schedule
+  srsFirst: 1,        // days until the first review after a perfect practice
+  srsSecond: 3,       // days until the second review
+  srsGrowth: 'normal',// how fast the gaps grow after that: slow | normal | fast
+  srsRetry: 10,       // minutes until a line comes back after a practice with mistakes
+  srsMax: 180,        // longest gap, in days
   activeProfile: '',
   profiles: [],
 };

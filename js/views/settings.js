@@ -6,6 +6,7 @@ import { state } from '../state.js';
 import { notifyWrite } from '../track.js';
 import { CONFIG } from '../config.js';
 import { cloud, userEmail, syncStatus, syncNow, username, setUsername, updatePassword, USERNAME_RE } from '../cloud.js';
+import { srsConfig, srsPreview, fmtDays, fmtMinutes } from '../repertoire.js';
 
 const PREVIEW_FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3';
 
@@ -76,6 +77,31 @@ export function renderSettings(root) {
     toggle('showHints', 'Show arrows in Learn mode'),
     h('label.switch-row', h('span.grow', 'Piece animation'), anim),
     h('label.switch-row', h('span.grow', 'Engine depth for game scans'), depth)));
+
+  // Review schedule (spaced repetition)
+  const sel = (key, opts, onchange) => h('select', { onchange: e => { const v = e.target.value; settings.set(key, isNaN(+v) ? v : +v); onchange && onchange(); preview(); } },
+    opts.map(([v, l]) => h('option', { value: v, selected: String(settings.get(key)) === String(v) }, l)));
+  const prev = h('div.srs-preview');
+  function preview() {
+    const gaps = srsPreview(6);
+    prev.replaceChildren(h('span.muted.small', 'If every practice is perfect, a line comes back after: '),
+      h('b', gaps.map(fmtDays).join(' → ') + ' …'),
+      h('div.small.muted', `After a practice with mistakes it comes back in ${fmtMinutes(srsConfig().retry)}, and its gaps start again from the first review.`));
+  }
+  preview();
+  const fixSecond = () => { if (+settings.get('srsSecond') < +settings.get('srsFirst')) { settings.set('srsSecond', settings.get('srsFirst')); redraw(); } };
+  grid.append(h('div.card', h('h2', 'Review schedule'),
+    h('p.small.muted', 'When a practised line comes back for review. ', h('a', { href: '#/about?s=reviews' }, 'How reviews work →')),
+    h('label.switch-row', h('span.grow', 'First review after a perfect practice'), sel('srsFirst', [[1, '1 day'], [2, '2 days'], [3, '3 days']], fixSecond)),
+    h('label.switch-row', h('span.grow', 'Second review'), sel('srsSecond', [[2, '2 days'], [3, '3 days'], [5, '5 days'], [7, '1 week']], fixSecond)),
+    h('label.switch-row', h('span.grow', 'After that, the gaps grow'), sel('srsGrowth', [['slow', 'Slowly (more reviews)'], ['normal', 'Normally'], ['fast', 'Quickly (fewer reviews)']])),
+    h('label.switch-row', h('span.grow', 'After a mistake, practise again in'), sel('srsRetry', [[10, '10 minutes'], [60, '1 hour'], [240, '4 hours'], [1440, '1 day']])),
+    h('label.switch-row', h('span.grow', 'Longest gap between reviews'), sel('srsMax', [[30, '1 month'], [90, '3 months'], [180, '6 months'], [365, '1 year']])),
+    prev,
+    h('div.btn-row', h('button.btn.sm', { onclick: () => {
+      for (const [k, v] of [['srsFirst', 1], ['srsSecond', 3], ['srsGrowth', 'normal'], ['srsRetry', 10], ['srsMax', 180]]) settings.set(k, v);
+      toast('Review schedule reset'); redraw(); } }, 'Reset to default')),
+    h('p.small.muted', 'Changes apply from the next time you practise a line.')));
 
   // Get the app
   const installBtn = h('button.btn.primary', { onclick: async () => {

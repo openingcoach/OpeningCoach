@@ -1,7 +1,7 @@
 // Opening lines, the user's repertoire, and spaced-repetition progress.
 import { Chess } from '../vendor/chess.js';
 import { OPENINGS } from './data/openings.js';
-import { pstore } from './settings.js';
+import { pstore, settings } from './settings.js';
 import { track } from './track.js';
 import { isGuest, GUEST_OPENINGS } from './access.js';
 
@@ -113,6 +113,34 @@ export function matchLine(sans, { side = null, onlyRepertoire = false } = {}) {
 
 // ---------- Spaced repetition (SM-2 lite) ----------
 const DAY = 86400000;
+
+// ---------- review schedule (adjustable in Settings) ----------
+export const SRS_GROWTH = { slow: 0.75, normal: 1, fast: 1.25 };
+export function srsConfig() {
+  const first = Math.max(1, +settings.get('srsFirst') || 1);
+  return {
+    first,
+    second: Math.max(first, +settings.get('srsSecond') || 3),
+    growth: SRS_GROWTH[settings.get('srsGrowth')] || 1,
+    retry: Math.max(1, +settings.get('srsRetry') || 10),
+    max: Math.max(7, +settings.get('srsMax') || 180),
+  };
+}
+// Days until the next review after a perfect practice. `ease` starts at 2.5 for every line,
+// grows a little with each perfect practice and drops after mistakes (max 3.0, min 1.3).
+export function nextInterval(interval, ease, cfg = srsConfig()) {
+  if (!interval) return cfg.first;
+  if (interval < cfg.second) return cfg.second;
+  return Math.min(cfg.max, Math.max(interval + 1, Math.round(interval * Math.max(1.3, ease * cfg.growth))));
+}
+// The gaps a line gets if every practice is perfect, e.g. [1, 3, 8, 20, 52].
+export function srsPreview(n = 6, cfg = srsConfig()) {
+  const out = []; let iv = 0, ease = 2.5;
+  for (let i = 0; i < n; i++) { iv = nextInterval(iv, ease, cfg); ease = Math.min(3, ease + 0.05); out.push(iv); }
+  return out;
+}
+export const fmtDays = d => d < 1 ? `${Math.round(d * 24 * 60)} min` : d === 1 ? '1 day' : d < 60 ? `${d} days` : d < 365 ? `${Math.round(d / 30)} months` : `${Math.round(d / 365 * 10) / 10} years`;
+export const fmtMinutes = m => m < 60 ? `${m} minutes` : m < 1440 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m / 1440} day${m === 1440 ? '' : 's'}`;
 export function getProgress() { return pstore.get('progress', {}); }
 // the menu badges listen for this to update without a page reload
 const changed = () => window.dispatchEvent(new Event('oc-progress'));
@@ -127,9 +155,10 @@ export function recordReview(id, mistakes) {
   const p = getProgress();
   const s = p[id] || { reps: 0, interval: 0, ease: 2.5, lapses: 0, learned: Date.now() };
   const now = Date.now();
+  const cfg = srsConfig();
   if (mistakes === 0) {
     s.reps += 1;
-    s.interval = s.interval === 0 ? 1 : s.interval < 3 ? 3 : Math.round(s.interval * s.ease);
+    s.interval = nextInterval(s.interval, s.ease, cfg);
     s.ease = Math.min(3.0, s.ease + 0.05);
   } else {
     s.lapses += 1;
@@ -138,8 +167,8 @@ export function recordReview(id, mistakes) {
     s.ease = Math.max(1.3, s.ease - 0.2 * Math.min(mistakes, 3));
   }
   s.last = now;
-  // interval 0 => due again in 10 minutes
-  s.due = s.interval === 0 ? now + 10 * 60000 : now + s.interval * DAY;
+  // interval 0 => due again after the retry delay (10 minutes by default)
+  s.due = s.interval === 0 ? now + cfg.retry * 60000 : now + s.interval * DAY;
   p[id] = s;
   saveProgress(p);
   logActivity(mistakes === 0);

@@ -267,6 +267,47 @@ grant execute on function public.login_email(text, text) to anon, authenticated;
 grant execute on function public.set_username(text) to authenticated;
 revoke execute on function public.set_username(text) from public, anon;
 
+-- ============================================================ contact messages
+-- Visitors send messages from the About page (signed in or not). Only admins can read them.
+create table if not exists public.messages (
+  id          bigint generated always as identity primary key,
+  created_at  timestamptz not null default now(),
+  user_id     uuid references auth.users(id) on delete set null,
+  name        text,
+  email       text,
+  message     text not null,
+  is_read     boolean not null default false
+);
+alter table public.messages enable row level security;
+create index if not exists messages_created_idx on public.messages (created_at desc);
+
+drop policy if exists "messages: admin read" on public.messages;
+create policy "messages: admin read" on public.messages for select using (public.is_admin());
+drop policy if exists "messages: admin update" on public.messages;
+create policy "messages: admin update" on public.messages for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "messages: admin delete" on public.messages;
+create policy "messages: admin delete" on public.messages for delete using (public.is_admin());
+
+-- Sending goes through this function (no direct insert), which checks the input and limits spam.
+create or replace function public.send_message(p_name text, p_email text, p_message text)
+returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid();
+begin
+  p_message := btrim(coalesce(p_message, ''));
+  if length(p_message) < 2 then raise exception 'Please write a message.'; end if;
+  if length(p_message) > 4000 then raise exception 'The message is too long (4000 characters at most).'; end if;
+  if p_email is not null and p_email <> '' and p_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'That email address does not look right.'; end if;
+  if uid is not null and (select count(*) from public.messages where user_id = uid and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'You have sent several messages in the last hour. Please try again later.';
+  end if;
+  if uid is null and (select count(*) from public.messages where user_id is null and created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'Too many messages right now. Please try again later, or send an email.';
+  end if;
+  insert into public.messages (user_id, name, email, message)
+  values (uid, left(nullif(btrim(p_name), ''), 100), left(nullif(btrim(p_email), ''), 200), p_message);
+end $$;
+grant execute on function public.send_message(text, text, text) to anon, authenticated;
+
 -- ============================================================ make yourself admin
 -- 1) Sign in to your website once with your own email (so your account exists).
 -- 2) Then run this line here, with YOUR email:

@@ -67,6 +67,12 @@ async function anonRpc(fn, args) {
   return j;
 }
 
+// Contact form: anyone can send; only admins can read the messages (see supabase/schema.sql).
+export async function sendMessage(name, email, message) {
+  const args = { p_name: name || '', p_email: email || '', p_message: message };
+  return cloud.session ? rpc('send_message', args) : anonRpc('send_message', args);
+}
+
 // ---------------- auth ----------------
 // Accounts have a username + password. Only two things are sent by email: the link that confirms
 // a new account, and the "reset your password" link.
